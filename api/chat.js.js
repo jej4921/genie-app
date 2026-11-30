@@ -24,7 +24,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const modelName = 'gemini-3-flash-preview';
-    const googleApiUrl = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){modelName}:generateContent?key=${apiKey}`;
+    const googleApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
 
     const { contents, systemInstruction, generationConfig } = req.body || {};
 
