@@ -1,5 +1,4 @@
-export default async function handler(req, res) {
-  // CORS 허용 설정 (필요 시 본인 도메인으로 제한 가능)
+module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -25,7 +24,7 @@ export default async function handler(req, res) {
 
   try {
     const modelName = 'gemini-3-flash-preview';
-    const googleApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+    const googleApiUrl = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){modelName}:generateContent?key=${apiKey}`;
 
     const { contents, systemInstruction, generationConfig } = req.body || {};
 
@@ -50,4 +49,4 @@ export default async function handler(req, res) {
       }
     });
   }
-}
+};
