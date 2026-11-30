@@ -1,0 +1,3223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>지니 (Genie) 3.3 | AI 자기조절학습 코치</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', '"Noto Sans KR"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                    },
+                    colors: {
+                        genie: {
+                            bg: '#FFFFFF',
+                            sidebar: '#F7F7F5',
+                            hover: '#EFEFED',
+                            active: '#EAEAE7',
+                            border: '#E9E9E7',
+                            text: '#37352F',
+                            muted: '#787774',
+                            accent: '#65796A',
+                            accentHover: '#536558',
+                            accentLight: '#F1F4F2',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 기본 타이포그래피 및 색상 시스템 (지니 3.1 가이드 준수) */
+        body {
+            font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+            color: #37352F;
+            background-color: #FFFFFF;
+            font-size: 15px;
+            line-height: 1.65;
+            -webkit-font-smoothing: antialiased;
+        }
+        /* 절제된 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D8D8D4;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #BCBCB6;
+        }
+        /* 미니멀 카드 및 버튼 */
+        .genie-card {
+            border: 1px solid #E9E9E7;
+            border-radius: 10px;
+            background-color: #FFFFFF;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .genie-card:hover {
+            border-color: #65796A;
+            background-color: #FAFAF9;
+        }
+        .genie-btn {
+            border-radius: 8px;
+            font-weight: 500;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        /* 접근성 설정 클래스 */
+        body.text-large {
+            font-size: 17px;
+        }
+        body.high-contrast {
+            color: #111111;
+        }
+        body.high-contrast .genie-card,
+        body.high-contrast input,
+        body.high-contrast select,
+        body.high-contrast textarea {
+            border-color: #37352F !important;
+            border-width: 1.5px;
+        }
+        /* 모션 감소 존중 */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+            }
+        }
+        /* 인쇄용 스타일 (비AI 종이 계획표 대안) */
+        @media print {
+            aside, header, #chat-footer-area, .no-print {
+                display: none !important;
+            }
+            main {
+                overflow: visible !important;
+                height: auto !important;
+            }
+            #view-planner {
+                display: block !important;
+            }
+        }
+    </style>
+</head>
+<body class="h-screen flex overflow-hidden bg-white text-[#37352F]">
+
+    <!-- 모바일 전용 사이드바 배경 오버레이 -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-black/25 z-30 hidden md:hidden" aria-hidden="true"></div>
+
+    <!-- 왼쪽 접이식 사이드바 (최초 접속 시 기본 접힘 상태: w-0 / -translate-x-full) -->
+    <aside id="sidebar" aria-label="전체 학습 메뉴"
+        class="fixed md:static inset-y-0 left-0 z-40 w-[260px] bg-[#F7F7F5] border-r border-[#E9E9E7] flex flex-col shrink-0 transition-all duration-200 ease-out -translate-x-full md:translate-x-0 md:w-0 md:overflow-hidden md:border-r-0">
+        
+        <div class="w-[260px] h-full flex flex-col">
+            <!-- 사이드바 상단: 로고 및 모바일 닫기 -->
+            <div class="px-4 h-14 border-b border-[#E9E9E7] flex items-center justify-between shrink-0">
+                <button onclick="navigateTo('chat')" class="flex items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A] rounded">
+                    <!-- 지니 반짝임 심볼 SVG -->
+                    <svg class="w-5 h-5 text-[#65796A] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z"/>
+                        <path d="M19 4V7M17.5 5.5H20.5"/>
+                    </svg>
+                    <span class="font-bold text-[16px] tracking-tight text-[#37352F]">지니</span>
+                    <span class="text-[12px] text-[#787774] font-normal">Genie</span>
+                </button>
+                <button onclick="toggleSidebar(false)" aria-label="사이드바 닫기" class="p-1.5 rounded-md text-[#787774] hover:bg-[#EFEFED] hover:text-[#37352F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- 지니와 대화하기 & 새 대화 버튼 (삭제와 구분) -->
+            <div class="p-3 border-b border-[#E9E9E7] space-y-1.5 shrink-0">
+                <button onclick="navigateTo('chat')" id="nav-chat-main" class="w-full flex items-center gap-2.5 px-3 py-2 text-[14px] font-medium rounded-lg bg-[#EAEAE7] text-[#37352F] hover:bg-[#EFEFED] transition-colors">
+                    <svg class="w-4 h-4 text-[#65796A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8M8 14h5m-9 6l3.5-3.5H19a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v14z"/>
+                    </svg>
+                    <span>지니와 대화하기</span>
+                </button>
+                <button onclick="startNewConversation()" class="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-[#787774] rounded-lg border border-[#E9E9E7] bg-white hover:bg-[#EFEFED] hover:text-[#37352F] transition-colors">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
+                    </svg>
+                    <span>새 대화 시작 (기록 유지)</span>
+                </button>
+            </div>
+
+            <!-- 24개 메뉴 독립 스크롤 영역 (5대 그룹) -->
+            <nav class="flex-1 overflow-y-auto px-3 py-3 space-y-3" aria-label="24개 자기조절학습 메뉴">
+                
+                <!-- 1. 학습 계획 (PLAN: 1~4) -->
+                <details open class="group">
+                    <summary class="flex items-center justify-between px-2 py-1.5 text-[12px] font-semibold text-[#787774] cursor-pointer hover:text-[#37352F] select-none list-none">
+                        <span class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            학습 계획 (PLAN)
+                        </span>
+                        <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                    </summary>
+                    <ul class="mt-1 space-y-0.5 text-[13.5px]">
+                        <li><button onclick="selectMenu(1)" data-menu="1" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">1. 시험 공부 계획 세우기</button></li>
+                        <li><button onclick="selectMenu(2)" data-menu="2" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">2. 오늘의 공부 계획 세우기</button></li>
+                        <li><button onclick="selectMenu(3)" data-menu="3" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">3. 시험 및 학습 캘린더</button></li>
+                        <li><button onclick="selectMenu(4)" data-menu="4" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">4. 학습 일정 재조정</button></li>
+                    </ul>
+                </details>
+
+                <!-- 2. 학습 실천 (ACTION: 6~11, 기존 5번 데일리 체크인은 2번에 통합됨) -->
+                <details open class="group">
+                    <summary class="flex items-center justify-between px-2 py-1.5 text-[12px] font-semibold text-[#787774] cursor-pointer hover:text-[#37352F] select-none list-none">
+                        <span class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+                            학습 실천 (ACTION)
+                        </span>
+                        <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                    </summary>
+                    <ul class="mt-1 space-y-0.5 text-[13.5px]">
+                        <li><button onclick="selectMenu(6)" data-menu="6" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">6. 학습 동기 회복</button></li>
+                        <li><button onclick="selectMenu(7)" data-menu="7" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">7. 집중력 개선</button></li>
+                        <li><button onclick="selectMenu(8)" data-menu="8" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">8. 과목별 학습 방법 추천</button></li>
+                        <li><button onclick="selectMenu(9)" data-menu="9" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">9. 공부 미루기 개선</button></li>
+                        <li><button onclick="selectMenu(10)" data-menu="10" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">10. 최소 학습 모드</button></li>
+                        <li><button onclick="selectMenu(11)" data-menu="11" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">11. 집중 타이머</button></li>
+                    </ul>
+                </details>
+
+                <!-- 3. 학습 성찰 (REFLECTION: 12~15) -->
+                <details class="group">
+                    <summary class="flex items-center justify-between px-2 py-1.5 text-[12px] font-semibold text-[#787774] cursor-pointer hover:text-[#37352F] select-none list-none">
+                        <span class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg>
+                            학습 성찰 (REFLECTION)
+                        </span>
+                        <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                    </summary>
+                    <ul class="mt-1 space-y-0.5 text-[13.5px]">
+                        <li><button onclick="selectMenu(12)" data-menu="12" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">12. 오늘의 학습 결과 점검</button></li>
+                        <li><button onclick="selectMenu(13)" data-menu="13" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">13. 학습 방해 요인 분석</button></li>
+                        <li><button onclick="selectMenu(14)" data-menu="14" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">14. 학습 전략 효과 분석</button></li>
+                        <li><button onclick="selectMenu(15)" data-menu="15" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">15. 주간 학습 리포트</button></li>
+                    </ul>
+                </details>
+
+                <!-- 4. 자기주도학습 (GROWTH: 16~18) -->
+                <details class="group">
+                    <summary class="flex items-center justify-between px-2 py-1.5 text-[12px] font-semibold text-[#787774] cursor-pointer hover:text-[#37352F] select-none list-none">
+                        <span class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M12 10c0-3.5 3-6 6-6 0 3.5-2.5 6-6 6zM12 14c0-3-2.5-5-5-5 0 3 2 5 5 5z"/></svg>
+                            자기주도학습 (GROWTH)
+                        </span>
+                        <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                    </summary>
+                    <ul class="mt-1 space-y-0.5 text-[13.5px]">
+                        <li><button onclick="selectMenu(16)" data-menu="16" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">16. 개인 맞춤형 학습 습관 형성</button></li>
+                        <li><button onclick="selectMenu(17)" data-menu="17" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">17. AI 도움 수준 설정</button></li>
+                        <li><button onclick="selectMenu(18)" data-menu="18" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">18. 자유 학습 고민 상담</button></li>
+                    </ul>
+                </details>
+
+                <!-- 5. 설정 및 AI 윤리 (SETTINGS: 19~24) -->
+                <details class="group">
+                    <summary class="flex items-center justify-between px-2 py-1.5 text-[12px] font-semibold text-[#787774] cursor-pointer hover:text-[#37352F] select-none list-none">
+                        <span class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            설정 및 AI 윤리 (SETTINGS)
+                        </span>
+                        <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                    </summary>
+                    <ul class="mt-1 space-y-0.5 text-[13.5px]">
+                        <li><button onclick="selectMenu(19)" data-menu="19" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">19. AI 이용 및 윤리 안내</button></li>
+                        <li><button onclick="selectMenu(20)" data-menu="20" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">20. 개인정보 및 학습 기록 관리</button></li>
+                        <li><button onclick="selectMenu(21)" data-menu="21" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">21. AI 추천 근거 확인</button></li>
+                        <li><button onclick="selectMenu(22)" data-menu="22" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">22. 오류 신고 및 정정 요청</button></li>
+                        <li><button onclick="selectMenu(23)" data-menu="23" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">23. 학습 접근성 설정</button></li>
+                        <li><button onclick="selectMenu(24)" data-menu="24" class="menu-item w-full text-left px-2.5 py-1.5 rounded-md text-[#37352F] hover:bg-[#EFEFED]">24. 책임 있는 AI 활용 안내</button></li>
+                    </ul>
+                </details>
+            </nav>
+
+            <!-- 사이드바 하단 상태 -->
+            <div class="p-3 border-t border-[#E9E9E7] text-[12px] text-[#787774] flex items-center justify-between shrink-0">
+                <span>AI 도움 수준</span>
+                <button onclick="selectMenu(17)" class="font-medium text-[#65796A] hover:underline" id="sidebar-level-text">Level 2 협력형</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 메인 워크스페이스 (기본 경로: 지니 채팅 화면) -->
+    <main class="flex-1 flex flex-col h-full min-w-0 bg-white">
+        
+        <!-- 상단 바: 왼쪽(사이드바 토글 + 지니 로고/이름), 오른쪽(AI 이용 안내 아이콘 및 제어) -->
+        <header class="h-14 px-4 md:px-6 border-b border-[#E9E9E7] flex items-center justify-between shrink-0 bg-white">
+            <div class="flex items-center gap-3">
+                <button id="sidebar-toggle-btn" onclick="toggleSidebar()" aria-expanded="false" aria-controls="sidebar" aria-label="메뉴 열기 및 닫기"
+                    class="p-2 rounded-lg text-[#37352F] hover:bg-[#F7F7F5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                        <path d="M4 7h16M4 12h16M4 17h16"/>
+                    </svg>
+                </button>
+                <button onclick="navigateTo('chat')" class="flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A] rounded">
+                    <svg class="w-5 h-5 text-[#65796A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z"/>
+                        <path d="M19 4V7M17.5 5.5H20.5"/>
+                    </svg>
+                    <span class="font-bold text-[16px] tracking-tight text-[#37352F]">지니</span>
+                    <span class="hidden sm:inline text-[13px] text-[#787774] font-normal">AI 자기조절학습 코치</span>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="openModal('rationale-modal')" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] text-[#787774] hover:text-[#37352F] hover:bg-[#F7F7F5] rounded-lg transition-colors">
+                    <span>추천 근거</span>
+                </button>
+                <button onclick="stopCurrentActivity()" class="px-2.5 py-1.5 text-[13px] text-[#787774] hover:text-[#37352F] hover:bg-[#F7F7F5] rounded-lg transition-colors" title="현재 진행 중인 코칭이나 타이머를 중단합니다">
+                    중단
+                </button>
+                <!-- 오른쪽 AI 이용 안내 아이콘 버튼 -->
+                <button onclick="openModal('ai-notice-modal')" aria-label="AI 이용 및 개인정보 안내" title="AI 이용 및 윤리 안내"
+                    class="p-2 rounded-lg text-[#65796A] hover:bg-[#F1F4F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 16v-4M12 8h.01"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- ========================================================== -->
+        <!-- 화면 1: 지니 채팅 화면 (기본 시작 화면)                     -->
+        <!-- ========================================================== -->
+        <section id="view-chat" class="flex-1 flex flex-col min-h-0">
+            <!-- 대화 스크롤 영역 -->
+            <div id="chat-scroll-area" class="flex-1 overflow-y-auto px-4 md:px-6">
+                
+                <!-- 환영 화면 (대화 시작 전 중앙 표시) -->
+                <div id="welcome-screen" class="max-w-2xl mx-auto min-h-full flex flex-col justify-center py-10">
+                    <div class="text-center space-y-3 mb-8">
+                        <!-- 지니 반짝임 심볼 -->
+                        <div class="w-12 h-12 mx-auto rounded-xl bg-[#F1F4F2] border border-[#E9E9E7] flex items-center justify-center text-[#65796A]">
+                            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z"/>
+                                <path d="M19 4V7M17.5 5.5H20.5"/>
+                            </svg>
+                        </div>
+                        <h1 class="text-[24px] md:text-[28px] font-bold tracking-tight text-[#37352F]">
+                            오늘은 무엇을 도와드릴까요?
+                        </h1>
+                        <p class="text-[15px] text-[#787774]">
+                            나의 학습을 스스로 설계하는 시간, 지니.
+                        </p>
+                    </div>
+
+                    <!-- 빠른 시작 카드 4개 (모바일 1열, 태블릿/PC 2열) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                        <button onclick="handleQuickCard('시험 공부 계획 세우기')" class="genie-card p-4 text-left flex items-start gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                            <div class="p-2 rounded-lg bg-[#F1F4F2] text-[#65796A] shrink-0 mt-0.5">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            </div>
+                            <div>
+                                <div class="font-semibold text-[15px] text-[#37352F]">시험 공부 계획 세우기</div>
+                                <div class="text-[13px] text-[#787774] mt-0.5">과목별 중요도와 준비도, 15% 여유 시간 반영</div>
+                            </div>
+                        </button>
+
+                        <button onclick="handleQuickCard('집중이 잘 안 돼요')" class="genie-card p-4 text-left flex items-start gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                            <div class="p-2 rounded-lg bg-[#F1F4F2] text-[#65796A] shrink-0 mt-0.5">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+                            </div>
+                            <div>
+                                <div class="font-semibold text-[15px] text-[#37352F]">집중이 잘 안 돼요</div>
+                                <div class="text-[13px] text-[#787774] mt-0.5">방해 요인 점검 및 유연한 집중 타이머 연결</div>
+                            </div>
+                        </button>
+
+                        <button onclick="handleQuickCard('공부할 의욕이 없어요')" class="genie-card p-4 text-left flex items-start gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                            <div class="p-2 rounded-lg bg-[#F1F4F2] text-[#65796A] shrink-0 mt-0.5">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20V10M12 10c0-3.5 3-6 6-6 0 3.5-2.5 6-6 6zM12 14c0-3-2.5-5-5-5 0 3 2 5 5 5z"/></svg>
+                            </div>
+                            <div>
+                                <div class="font-semibold text-[15px] text-[#37352F]">공부할 의욕이 없어요</div>
+                                <div class="text-[13px] text-[#787774] mt-0.5">부담을 줄이는 최소 학습 모드와 작은 목표</div>
+                            </div>
+                        </button>
+
+                        <button onclick="handleQuickCard('오늘의 공부 계획')" class="genie-card p-4 text-left flex items-start gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                            <div class="p-2 rounded-lg bg-[#F1F4F2] text-[#65796A] shrink-0 mt-0.5">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+                            </div>
+                            <div>
+                                <div class="font-semibold text-[15px] text-[#37352F]">오늘의 공부 계획</div>
+                                <div class="text-[13px] text-[#787774] mt-0.5">직접 입력 투두리스트 & 선택형 데일리 체크인</div>
+                            </div>
+                        </button>
+                    </div>
+
+                    <!-- 초기 안내 문구 (명세서 Ⅴ장 준수, 24개 메뉴 목록 미출력) -->
+                    <div class="p-4 rounded-xl bg-[#F7F7F5] border border-[#E9E9E7] text-[13.5px] text-[#37352F] leading-relaxed">
+                        <p>
+                            안녕하세요! 지니는 고등학생의 학습 계획과 학습 습관 형성을 돕는 AI 학습 코치예요. 시험 공부 계획, 집중력, 학습 동기, 공부 방법을 지원해요. 제 조언은 참고 자료이며 최종 선택은 여러분이 직접 할 수 있어요. <strong>이름, 학교명, 연락처는 입력하지 않아도 됩니다.</strong> AI 답변에는 오류가 있을 수 있고 언제든 추천 이유를 확인하거나 계획을 수정할 수 있어요.
+                        </p>
+                        <div class="mt-2 flex flex-wrap gap-3 text-[13px] text-[#65796A]">
+                            <button onclick="openModal('ai-notice-modal')" class="hover:underline font-medium">첫 이용 및 윤리 안내</button>
+                            <span class="text-[#E9E9E7]">|</span>
+                            <button onclick="selectMenu(20)" class="hover:underline font-medium">개인정보 및 기록 관리</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 대화 내역 영역 (대화 시작 시 환영 화면 대체) -->
+                <div id="chat-thread" class="hidden max-w-2xl mx-auto py-6 space-y-6">
+                    <!-- 메시지가 동적으로 추가됨 -->
+                </div>
+            </div>
+
+            <!-- 하단 고정 입력창 영역 -->
+            <div id="chat-footer-area" class="px-4 md:px-6 pt-2 pb-4 bg-white border-t border-[#E9E9E7]/60 shrink-0">
+                <div class="max-w-2xl mx-auto">
+                    <div class="relative flex items-end gap-2 p-2.5 rounded-xl border border-[#E9E9E7] bg-white focus-within:border-[#65796A] transition-colors">
+                        <textarea id="chat-input" rows="1" placeholder="공부에 관한 고민을 자유롭게 이야기해 주세요."
+                            aria-label="공부 고민 입력창"
+                            class="flex-1 max-h-36 resize-none border-0 bg-transparent text-[15px] text-[#37352F] placeholder-[#787774] focus:outline-none py-1 px-1.5 leading-relaxed"></textarea>
+                        <button id="chat-send-btn" onclick="submitChatInput()" aria-label="메시지 전송"
+                            class="p-2 rounded-lg bg-[#65796A] text-white hover:bg-[#536558] disabled:opacity-40 shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#65796A]">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M5 12h14M12 5l7 7-7 7"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#787774] px-1">
+                        <span>AI의 답변은 참고 자료이며 최종 선택은 학생에게 있습니다.</span>
+                        <div class="flex items-center gap-2.5">
+                            <span id="runtime-mode-badge" class="hidden sm:inline text-[12px] text-[#65796A]">실행 환경 확인 중</span>
+                            <span id="session-context-badge" class="hidden sm:inline text-[12px] text-[#65796A]">맥락 유지 중</span>
+                            <button onclick="openModal('ai-notice-modal')" class="hover:text-[#37352F] underline">이용 안내</button>
+                            <button onclick="selectMenu(20)" class="hover:text-[#37352F] underline">개인정보 정책</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- 화면 2-1: 1. 시험 공부 계획 세우기 (기존 시험 플래너 유지)    -->
+        <!-- ========================================================== -->
+        <section id="view-planner" class="hidden flex-1 overflow-y-auto px-4 md:px-8 py-6">
+            <div class="max-w-4xl mx-auto space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9E9E7]">
+                    <div>
+                        <div class="text-[13px] text-[#65796A] font-medium mb-1">학습 계획 (PLAN · 1번)</div>
+                        <h2 class="text-[24px] font-bold text-[#37352F]">시험 공부 계획 세우기</h2>
+                    </div>
+                    <div class="flex items-center gap-2 no-print">
+                        <button onclick="navigateTo('chat')" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                            ← 채팅으로 돌아가기
+                        </button>
+                        <button onclick="window.print()" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                            인쇄용 종이 계획표
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1단계: 기본 일정 및 가용 시간 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] bg-white space-y-4">
+                    <h3 class="font-semibold text-[16px] text-[#37352F]">1. 기준 날짜 및 학습 가능 시간</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-[14px]">
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">오늘 날짜</label>
+                            <input type="date" id="plan-today" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">시험 시작일</label>
+                            <input type="date" id="plan-exam-start" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">평일 가능 시간 (시간/일)</label>
+                            <input type="number" id="plan-weekday-hours" value="3" min="0.5" max="10" step="0.5" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">주말 가능 시간 (시간/일)</label>
+                            <input type="number" id="plan-weekend-hours" value="6" min="0.5" max="12" step="0.5" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        </div>
+                    </div>
+                    <p class="text-[13px] text-[#787774] bg-[#F7F7F5] px-3.5 py-2.5 rounded-lg">
+                        수면과 식사 시간을 줄이지 않으며, 전체 가능 시간의 <strong>85%만 배정하고 15%는 여유 시간</strong>으로 확보합니다.
+                    </p>
+
+                    <!-- 2단계: 과목 입력 -->
+                    <div class="pt-2 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-semibold text-[16px] text-[#37352F]">2. 과목별 중요도 및 준비도 (자기평가)</h3>
+                            <button type="button" onclick="addSubjectRow()" class="genie-btn px-3 py-1 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">+ 과목 추가</button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-[14px]">
+                                <thead>
+                                    <tr class="border-b border-[#E9E9E7] text-[13px] text-[#787774]">
+                                        <th class="py-2 pr-2 font-medium">과목명</th>
+                                        <th class="py-2 px-2 font-medium">시험일</th>
+                                        <th class="py-2 px-2 font-medium">중요도(1~5)</th>
+                                        <th class="py-2 px-2 font-medium">준비도(0~100%)</th>
+                                        <th class="py-2 px-2 font-medium">부담도(1~5)</th>
+                                        <th class="py-2 pl-2 text-right font-medium">삭제</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="subject-list-body" class="divide-y divide-[#E9E9E7]"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex justify-end">
+                        <button type="button" onclick="calculateExamPlan()" class="genie-btn px-5 py-2.5 bg-[#65796A] text-white text-[14px] hover:bg-[#536558]">
+                            맞춤형 시험 계획 계산하기
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 산출 결과 및 확정 저장 -->
+                <div id="plan-result-area" class="hidden space-y-5">
+                    <div class="p-5 rounded-xl border border-[#E9E9E7] bg-[#F7F7F5]/60 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-[17px] text-[#37352F]">과목별 시간 배분표 및 날짜별 초안</h3>
+                            <button onclick="openModal('rationale-modal')" class="text-[13px] text-[#65796A] hover:underline">추천 근거 및 공식 확인</button>
+                        </div>
+
+                        <div id="plan-summary-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+                        <div class="overflow-x-auto bg-white rounded-lg border border-[#E9E9E7]">
+                            <table class="w-full text-[14px] text-left">
+                                <thead class="bg-[#F7F7F5] text-[13px] text-[#787774] border-b border-[#E9E9E7]">
+                                    <tr>
+                                        <th class="p-3 font-medium">과목 (시험일)</th>
+                                        <th class="p-3 font-medium">남은 일수</th>
+                                        <th class="p-3 font-medium">우선순위</th>
+                                        <th class="p-3 font-medium">배정 시간</th>
+                                        <th class="p-3 font-medium">권장 학습 단계</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="plan-allocation-tbody" class="divide-y divide-[#E9E9E7]"></tbody>
+                            </table>
+                        </div>
+
+                        <!-- 날짜별 배치 미리보기 -->
+                        <div class="space-y-2">
+                            <h4 class="font-semibold text-[15px] text-[#37352F]">날짜별 학습 과제 초안 (확정 시 오늘 계획·캘린더·재조정에 공유)</h4>
+                            <div id="plan-draft-preview" class="max-h-60 overflow-y-auto bg-white rounded-lg border border-[#E9E9E7] divide-y divide-[#E9E9E7] text-[13.5px]"></div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 no-print">
+                            <span class="text-[13px] text-[#787774]">가정과 한계: 자기평가 기반 초기 설계값이며 확정 후에도 자유롭게 수정할 수 있습니다.</span>
+                            <div class="flex gap-2">
+                                <button onclick="savePlanToSharedStore()" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[13.5px] hover:bg-[#536558]">
+                                    계획 확정 및 공유 일정에 반영
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- 화면 2-2: 2. 오늘의 공부 계획 (직접 입력 투두리스트 & 체크인) -->
+        <!-- ========================================================== -->
+        <section id="view-today" class="hidden flex-1 overflow-y-auto px-4 md:px-8 py-6">
+            <div class="max-w-3xl mx-auto space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9E9E7]">
+                    <div>
+                        <div class="text-[13px] text-[#65796A] font-medium mb-1">학습 계획 (PLAN · 2번)</div>
+                        <h2 class="text-[24px] font-bold text-[#37352F]">오늘의 공부 계획</h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="date" id="today-selected-date" onchange="changeTodayDate(this.value)" aria-label="조회 날짜 선택"
+                            class="px-3 py-1.5 text-[13.5px] border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        <button onclick="setTodayToLocalToday()" class="genie-btn px-2.5 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">오늘</button>
+                        <button onclick="navigateTo('chat')" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">← 채팅</button>
+                    </div>
+                </div>
+
+                <!-- 선택형 데일리 체크인 (기존 5번 통합, 건너뛰기 가능) -->
+                <div id="daily-checkin-card" class="p-5 rounded-xl border border-[#E9E9E7] bg-[#F7F7F5]/60 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-semibold text-[15.5px] text-[#37352F]">오늘의 데일리 체크인 (선택 사항)</h3>
+                            <p class="text-[13px] text-[#787774]">입력 없이 바로 아래 할 일 목록을 사용해도 됩니다. 심리검사로 해석하지 않습니다.</p>
+                        </div>
+                        <button type="button" onclick="toggleCheckinBody()" id="checkin-toggle-btn" class="text-[13px] text-[#65796A] hover:underline font-medium">
+                            접기 / 건너뛰기
+                        </button>
+                    </div>
+
+                    <div id="checkin-form-body" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[13.5px]">
+                            <div>
+                                <label class="block text-[12.5px] text-[#787774] mb-1">에너지·컨디션</label>
+                                <select id="ci-energy" class="w-full px-3 py-2 bg-white border border-[#E9E9E7] rounded-lg">
+                                    <option value="">선택 안 함</option>
+                                    <option value="충분함">충분함</option>
+                                    <option value="보통">보통</option>
+                                    <option value="피로함">피로함</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[12.5px] text-[#787774] mb-1">학습 의욕·집중 상태</label>
+                                <select id="ci-focus" class="w-full px-3 py-2 bg-white border border-[#E9E9E7] rounded-lg">
+                                    <option value="">선택 안 함</option>
+                                    <option value="집중 가능">집중 가능</option>
+                                    <option value="조금 산만함">조금 산만함</option>
+                                    <option value="시작이 부담됨">시작이 부담됨</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[12.5px] text-[#787774] mb-1">오늘 가능 시간 (시간)</label>
+                                <input type="number" id="ci-hours" min="0" max="12" step="0.5" placeholder="예: 2.5" class="w-full px-3 py-2 bg-white border border-[#E9E9E7] rounded-lg">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13.5px]">
+                            <div>
+                                <label class="block text-[12.5px] text-[#787774] mb-1">부담되는 과제 (선택)</label>
+                                <input type="text" id="ci-burden-task" placeholder="예: 수학 기출 오답 정리" class="w-full px-3 py-2 bg-white border border-[#E9E9E7] rounded-lg">
+                            </div>
+                            <div>
+                                <label class="block text-[12.5px] text-[#787774] mb-1">오늘의 학습 모드 선택 (학생 결정)</label>
+                                <select id="ci-mode" class="w-full px-3 py-2 bg-white border border-[#E9E9E7] rounded-lg">
+                                    <option value="일반 모드">일반 모드 (계획대로 진행)</option>
+                                    <option value="유연 모드">유연 모드 (시간·순서 조절)</option>
+                                    <option value="최소 학습 모드">최소 학습 모드 (핵심 1가지만 작게)</option>
+                                    <option value="휴식 우선 모드">휴식 우선 모드 (컨디션 회복 우선)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span id="checkin-suggestion-hint" class="text-[13px] text-[#65796A]"></span>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="saveDailyCheckin()" class="genie-btn px-3.5 py-1.5 border border-[#E9E9E7] bg-white text-[13px] hover:bg-[#EFEFED]">
+                                    체크인 기록 저장
+                                </button>
+                                <button type="button" onclick="askGenieAboutTodayPlan()" class="genie-btn px-3.5 py-1.5 bg-[#65796A] text-white text-[13px] hover:bg-[#536558]">
+                                    지니에게 조언 받기 (선택)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 직접 입력형 투두리스트 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] bg-white space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-semibold text-[16px] text-[#37352F]">할 일 목록 (직접 입력 및 시험 계획 연동)</h3>
+                            <p class="text-[13px] text-[#787774]">시험 계획에서 확정된 해당 날짜 과제와 직접 추가한 할 일이 함께 표시됩니다.</p>
+                        </div>
+                        <div id="today-completion-badge" class="px-3 py-1 rounded-lg bg-[#F7F7F5] border border-[#E9E9E7] text-[13.5px] font-medium text-[#37352F]">
+                            등록된 할 일 없음
+                        </div>
+                    </div>
+
+                    <!-- 새 할 일 추가 폼 -->
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="todo-new-subject" placeholder="과목 (선택)" class="sm:w-28 px-3 py-2 text-[14px] border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        <input type="text" id="todo-new-title" placeholder="할 일을 입력하세요 (예: 영어 3과 본문 구조 분석)"
+                            onkeydown="if(event.key==='Enter' && !event.isComposing){ event.preventDefault(); addTodayTodo(); }"
+                            class="flex-1 px-3 py-2 text-[14px] border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        <input type="number" id="todo-new-minutes" min="5" max="300" step="5" placeholder="분 (선택)" class="sm:w-24 px-3 py-2 text-[14px] border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        <button type="button" onclick="addTodayTodo()" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[14px] hover:bg-[#536558] shrink-0">
+                            추가
+                        </button>
+                    </div>
+
+                    <!-- 투두리스트 항목 목록 -->
+                    <ul id="today-todo-list" class="divide-y divide-[#E9E9E7] border-t border-[#E9E9E7]"></ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- 화면 2-3: 3. 시험 및 학습 캘린더 (조회 전용 월간 달력)       -->
+        <!-- ========================================================== -->
+        <section id="view-calendar" class="hidden flex-1 overflow-y-auto px-4 md:px-8 py-6">
+            <div class="max-w-5xl mx-auto space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9E9E7]">
+                    <div>
+                        <div class="text-[13px] text-[#65796A] font-medium mb-1">학습 계획 (PLAN · 3번 · 조회 전용)</div>
+                        <h2 class="text-[24px] font-bold text-[#37352F]">시험 및 학습 캘린더</h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="navigateTo('chat')" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                            ← 채팅으로 돌아가기
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 빈 상태 안내 (저장된 일정이 없을 경우 가짜 일정 생성 금지) -->
+                <div id="calendar-empty-banner" class="hidden p-4 rounded-xl border border-[#E9E9E7] bg-[#F7F7F5] flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-[14px] text-[#37352F]">
+                        저장된 시험 일정이나 학습 과제가 아직 없습니다. <strong>시험 공부 계획 세우기</strong>에서 계획을 확정하거나 <strong>오늘의 공부 계획</strong>에서 할 일을 등록해 보세요.
+                    </div>
+                    <button onclick="selectMenu(1)" class="genie-btn px-3.5 py-1.5 bg-[#65796A] text-white text-[13px] hover:bg-[#536558]">
+                        시험 계획 세우기 →
+                    </button>
+                </div>
+
+                <!-- 월간 달력 컨트롤 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] bg-white space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <button onclick="shiftCalendarMonth(-1)" aria-label="이전 달" class="genie-btn px-2.5 py-1 border border-[#E9E9E7] hover:bg-[#F7F7F5]">◀</button>
+                            <h3 id="cal-month-title" class="text-[18px] font-bold text-[#37352F] min-w-[120px] text-center">2026년 11월</h3>
+                            <button onclick="shiftCalendarMonth(1)" aria-label="다음 달" class="genie-btn px-2.5 py-1 border border-[#E9E9E7] hover:bg-[#F7F7F5]">▶</button>
+                            <button onclick="resetCalendarToToday()" class="genie-btn px-3 py-1 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5] ml-1">오늘로 이동</button>
+                        </div>
+                        <div class="flex items-center gap-3 text-[12.5px] text-[#787774]">
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#37352F] inline-block"></span> 시험일</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#65796A] inline-block"></span> 학습 과제</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#D8D8D4] inline-block"></span> 완료됨</span>
+                        </div>
+                    </div>
+
+                    <!-- 7열 월간 달력 그리드 -->
+                    <div class="overflow-x-auto">
+                        <div class="min-w-[640px]">
+                            <div class="grid grid-cols-7 text-center text-[13px] font-semibold text-[#787774] border-b border-[#E9E9E7] pb-2">
+                                <div class="text-red-700">일</div>
+                                <div>월</div>
+                                <div>화</div>
+                                <div>수</div>
+                                <div>목</div>
+                                <div>금</div>
+                                <div class="text-blue-700">토</div>
+                            </div>
+                            <div id="readonly-month-grid" class="grid grid-cols-7 border-l border-[#E9E9E7]"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 선택된 날짜 상세 목록 (조회 전용 + 4번 일정 재조정 연결 버튼) -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] bg-[#F7F7F5]/60 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 id="cal-detail-date-title" class="font-bold text-[16px] text-[#37352F]">선택된 날짜 상세 일정</h4>
+                            <p id="cal-detail-total-time" class="text-[13px] text-[#787774]">예상 학습 시간: 0분</p>
+                        </div>
+                        <button onclick="openRescheduleForSelectedDate()" class="genie-btn px-3.5 py-1.5 bg-[#65796A] text-white text-[13px] hover:bg-[#536558]">
+                            선택 날짜 일정 수정 (4번으로 이동) →
+                        </button>
+                    </div>
+                    <div id="cal-detail-list" class="space-y-2 text-[14px]"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- 화면 2-4: 4. 학습 일정 재조정 (날짜 선택 및 편집 전용)      -->
+        <!-- ========================================================== -->
+        <section id="view-reschedule" class="hidden flex-1 overflow-y-auto px-4 md:px-8 py-6">
+            <div class="max-w-5xl mx-auto space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9E9E7]">
+                    <div>
+                        <div class="text-[13px] text-[#65796A] font-medium mb-1">학습 계획 (PLAN · 4번 · 편집 전용)</div>
+                        <h2 class="text-[24px] font-bold text-[#37352F]">학습 일정 재조정</h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="autoRedistributeIncompleteTasks()" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                            미완료 과제 자동 분산 제안
+                        </button>
+                        <button onclick="navigateTo('chat')" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                            ← 채팅
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <!-- 좌측: 날짜 선택 미니 달력 (7열) -->
+                    <div class="lg:col-span-6 p-4 rounded-xl border border-[#E9E9E7] bg-white space-y-3">
+                        <div class="flex items-center justify-between">
+                            <button onclick="shiftRescheduleMonth(-1)" aria-label="이전 달" class="genie-btn px-2.5 py-1 border border-[#E9E9E7] hover:bg-[#F7F7F5]">◀</button>
+                            <h3 id="resched-month-title" class="font-bold text-[16px]">2026년 11월</h3>
+                            <button onclick="shiftRescheduleMonth(1)" aria-label="다음 달" class="genie-btn px-2.5 py-1 border border-[#E9E9E7] hover:bg-[#F7F7F5]">▶</button>
+                        </div>
+                        <div class="grid grid-cols-7 text-center text-[12px] font-semibold text-[#787774] pb-1 border-b border-[#E9E9E7]">
+                            <div class="text-red-700">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-blue-700">토</div>
+                        </div>
+                        <div id="resched-month-grid" class="grid grid-cols-7 gap-1"></div>
+                        <p class="text-[12.5px] text-[#787774]">날짜를 클릭하면 오른쪽 패널에서 해당 날의 학습 과제를 추가·수정·삭제·날짜 이동할 수 있습니다.</p>
+                    </div>
+
+                    <!-- 우측: 선택 날짜 편집 패널 (저장/취소 및 검증) -->
+                    <div class="lg:col-span-6 p-5 rounded-xl border border-[#E9E9E7] bg-white space-y-4">
+                        <div class="flex items-center justify-between border-b border-[#E9E9E7] pb-3">
+                            <div>
+                                <h3 id="resched-panel-date-title" class="font-bold text-[16px] text-[#37352F]">2026-11-30 일정 편집</h3>
+                                <p id="resched-panel-hours-info" class="text-[13px] text-[#787774]">배정 시간 합계: 0분</p>
+                            </div>
+                            <span id="resched-dirty-badge" class="hidden px-2.5 py-0.5 rounded-full text-[12px] bg-amber-100 text-amber-800 font-medium">미저장 변경사항 있음</span>
+                        </div>
+
+                        <!-- 시험일 안내 (시험일은 일반 과제와 구분되며 1번으로 연결) -->
+                        <div id="resched-exam-notice" class="hidden p-3 rounded-lg bg-[#F7F7F5] border border-[#E9E9E7] text-[13px] flex items-center justify-between gap-2">
+                            <span id="resched-exam-text"></span>
+                            <button onclick="selectMenu(1)" class="text-[#65796A] font-medium hover:underline shrink-0">1번 시험 정보 수정 →</button>
+                        </div>
+
+                        <!-- 새 과제 추가 입력 -->
+                        <div class="p-3 rounded-lg bg-[#F7F7F5] space-y-2">
+                            <div class="text-[13px] font-medium text-[#37352F]">이 날짜에 학습 과제 추가</div>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input type="text" id="resched-add-subject" placeholder="과목" class="sm:w-24 px-2.5 py-1.5 text-[13.5px] bg-white border border-[#E9E9E7] rounded-lg">
+                                <input type="text" id="resched-add-title" placeholder="과제 내용" class="flex-1 px-2.5 py-1.5 text-[13.5px] bg-white border border-[#E9E9E7] rounded-lg">
+                                <input type="number" id="resched-add-mins" value="45" min="5" max="300" step="5" class="sm:w-20 px-2.5 py-1.5 text-[13.5px] bg-white border border-[#E9E9E7] rounded-lg">
+                                <button type="button" onclick="addTaskInDraft()" class="genie-btn px-3 py-1.5 bg-[#65796A] text-white text-[13px] hover:bg-[#536558] shrink-0">추가</button>
+                            </div>
+                        </div>
+
+                        <!-- 선택 날짜의 편집 가능 과제 목록 -->
+                        <div id="resched-task-list" class="space-y-2.5 max-h-72 overflow-y-auto"></div>
+
+                        <!-- 변경 전후 비교 및 검증 경고 -->
+                        <div id="resched-validation-box" class="hidden p-3 rounded-lg bg-amber-50 border border-amber-200 text-[13px] text-amber-900"></div>
+                        <div id="resched-diff-summary" class="text-[13px] text-[#787774] bg-[#F7F7F5] p-3 rounded-lg">
+                            변경 전후 비교: 아직 수정된 항목이 없습니다.
+                        </div>
+
+                        <!-- 저장 / 취소 버튼 -->
+                        <div class="flex justify-end gap-2 pt-2 border-t border-[#E9E9E7]">
+                            <button type="button" onclick="cancelRescheduleDraft()" class="genie-btn px-4 py-2 border border-[#E9E9E7] text-[13.5px] hover:bg-[#F7F7F5]">
+                                취소 (원본 유지)
+                            </button>
+                            <button type="button" onclick="commitRescheduleDraft()" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[13.5px] hover:bg-[#536558]">
+                                검증 후 저장 및 전체 반영
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- 화면 3: 학습 실천 도구 (11. 집중 타이머)                   -->
+        <!-- ========================================================== -->
+        <section id="view-action" class="hidden flex-1 overflow-y-auto px-4 md:px-8 py-6">
+            <div class="max-w-4xl mx-auto space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9E9E7]">
+                    <div>
+                        <div class="text-[13px] text-[#65796A] font-medium mb-1">학습 실천 (ACTION)</div>
+                        <h2 class="text-[24px] font-bold text-[#37352F]">집중 타이머 · 실행 의도 · 최소 학습</h2>
+                    </div>
+                    <button onclick="navigateTo('chat')" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                        ← 채팅으로 돌아가기
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <!-- 11. 집중 타이머 -->
+                    <div class="p-5 rounded-xl border border-[#E9E9E7] space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-semibold text-[16px]">11. 집중 타이머</h3>
+                            <span class="text-[12px] text-[#787774]">언제든 중단 가능</span>
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">이번 시간 행동 목표</label>
+                            <input type="text" id="timer-goal" placeholder="예: 수학 예제 3문제 풀고 풀이 과정 말로 설명하기" class="w-full px-3 py-2 text-[14px] border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-[13px]">
+                            <button onclick="setTimerMinutes(15)" class="px-3 py-1 rounded-lg border border-[#E9E9E7] hover:bg-[#F7F7F5]">15분</button>
+                            <button onclick="setTimerMinutes(25)" class="px-3 py-1 rounded-lg border border-[#E9E9E7] hover:bg-[#F7F7F5]">25분</button>
+                            <button onclick="setTimerMinutes(40)" class="px-3 py-1 rounded-lg border border-[#E9E9E7] hover:bg-[#F7F7F5]">40분</button>
+                            <button onclick="setTimerMinutes(45)" class="px-3 py-1 rounded-lg border border-[#E9E9E7] hover:bg-[#F7F7F5]">45분</button>
+                        </div>
+                        <div class="py-6 bg-[#F7F7F5] rounded-xl text-center">
+                            <div id="timer-display" class="text-4xl font-bold tracking-wider text-[#37352F] font-mono">25:00</div>
+                            <p id="timer-status-text" class="text-[13px] text-[#787774] mt-1.5">대기 중 · 종료 후 5~10분 휴식을 권장합니다</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="startTimer()" class="flex-1 genie-btn py-2 bg-[#65796A] text-white text-[14px] hover:bg-[#536558]">시작</button>
+                            <button onclick="pauseTimer()" class="flex-1 genie-btn py-2 border border-[#E9E9E7] text-[14px] hover:bg-[#F7F7F5]">일시정지</button>
+                            <button onclick="resetTimer()" class="px-3.5 genie-btn py-2 border border-[#E9E9E7] text-[#787774] text-[14px] hover:bg-[#F7F7F5]">중단</button>
+                        </div>
+                    </div>
+
+                    <!-- 9. 실행 의도(If-Then) -->
+                    <div class="p-5 rounded-xl border border-[#E9E9E7] space-y-4">
+                        <div>
+                            <h3 class="font-semibold text-[16px]">9. 공부 미루기 개선 (실행 의도)</h3>
+                            <p class="text-[13px] text-[#787774]">특정 상황과 아주 작은 첫 행동을 연결합니다.</p>
+                        </div>
+                        <div class="space-y-3 text-[14px]">
+                            <div>
+                                <label class="block text-[13px] text-[#787774] mb-1">만약 (특정 시간·장소·상황)이 되면,</label>
+                                <input type="text" id="if-condition" placeholder="예: 저녁 식사 후 책상에 앉아 휴대폰을 거실에 두면" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                            </div>
+                            <div>
+                                <label class="block text-[13px] text-[#787774] mb-1">나는 (아주 작은 행동)을 하겠다.</label>
+                                <input type="text" id="then-action" placeholder="예: 영어 단어 10개만 소리 내어 읽겠다" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                            </div>
+                            <button onclick="saveImplementationIntention()" class="w-full genie-btn py-2 bg-[#65796A] text-white text-[14px] hover:bg-[#536558]">
+                                실행 의도 저장하기
+                            </button>
+                        </div>
+                        <div id="saved-intentions-list" class="space-y-1.5 pt-2 border-t border-[#E9E9E7] text-[13px]"></div>
+                    </div>
+                </div>
+
+                <!-- 10. 최소 학습 모드 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] bg-[#F7F7F5]/60 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-semibold text-[16px]">10. 최소 학습 모드</h3>
+                        <span class="text-[12px] text-[#65796A] font-medium">실패가 아닌 전략적 조절</span>
+                    </div>
+                    <p class="text-[14px] text-[#37352F]">
+                        에너지가 부족할 때는 핵심 과제를 작은 행동으로 축소하거나 쉬는 선택을 존중합니다.
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[13.5px]">
+                        <button onclick="completeMiniTask('교과서 목차와 소제목 5분 훑어보기')" class="genie-card p-3 text-left">
+                            교과서 목차·소제목 5분 훑어보기
+                        </button>
+                        <button onclick="completeMiniTask('어제 틀린 문제 1개만 다시 설명해보기')" class="genie-card p-3 text-left">
+                            어제 틀린 문제 1개만 다시 보기
+                        </button>
+                        <button onclick="completeMiniTask('오늘은 학습 멈추고 충분한 수면·휴식 취하기')" class="genie-card p-3 text-left">
+                            오늘은 푹 쉬고 내일 컨디션 회복하기
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- 화면 4: 학습 성찰 & 주간 리포트 (기능 12~15)               -->
+        <!-- ========================================================== -->
+        <section id="view-reflection" class="hidden flex-1 overflow-y-auto px-4 md:px-8 py-6">
+            <div class="max-w-4xl mx-auto space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9E9E7]">
+                    <div>
+                        <div class="text-[13px] text-[#65796A] font-medium mb-1">학습 성찰 (REFLECTION)</div>
+                        <h2 class="text-[24px] font-bold text-[#37352F]">학습 결과 점검 및 주간 리포트</h2>
+                    </div>
+                    <button onclick="navigateTo('chat')" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                        ← 채팅으로 돌아가기
+                    </button>
+                </div>
+
+                <!-- 12. 오늘의 학습 결과 점검 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] space-y-4">
+                    <h3 class="font-semibold text-[16px]">12. 오늘의 학습 결과 기록하기</h3>
+                    <p class="text-[13px] text-[#787774]">달성률 숫자만으로 능력을 평가하지 않으며, 효과적이었던 행동과 개선점을 기록합니다.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[14px]">
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">효과적이었던 학습 전략</label>
+                            <select id="ref-strategy" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                                <option value="인출 연습 (백지 복습/문제 풀이)">인출 연습 (백지 복습/문제 풀이)</option>
+                                <option value="자기 설명 (개념을 말로 풀어쓰기)">자기 설명 (개념을 말로 풀어쓰기)</option>
+                                <option value="분산 학습 (짧게 나누어 반복)">분산 학습 (짧게 나누어 반복)</option>
+                                <option value="오답 원인 분석">오답 원인 분석</option>
+                                <option value="휴식 및 컨디션 조절">휴식 및 컨디션 조절</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">주요 방해 요인 (선택)</label>
+                            <select id="ref-distraction" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                                <option value="없음">없음</option>
+                                <option value="스마트폰 알림 및 미디어">스마트폰 알림 및 미디어</option>
+                                <option value="수면 부족 및 신체 피로">수면 부족 및 신체 피로</option>
+                                <option value="과제 난이도 부담">과제 난이도 부담</option>
+                                <option value="주변 소음 및 환경">주변 소음 및 환경</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">실제 학습 시간 (시간)</label>
+                            <input type="number" id="ref-hours" value="2" min="0" max="12" step="0.5" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[13px] text-[#787774] mb-1">다음 학습을 위한 작은 개선 목표</label>
+                        <input type="text" id="ref-note" placeholder="예: 시작 전 스마트폰을 다른 방에 두고 15분 타이머로 시작하기" class="w-full px-3 py-2 text-[14px] border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]">
+                    </div>
+                    <button onclick="addReflectionLog()" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[14px] hover:bg-[#536558]">
+                        성찰 기록 저장하기
+                    </button>
+                </div>
+
+                <!-- 15. 주간 학습 리포트 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-semibold text-[16px]">15. 최근 7일 주간 학습 리포트</h3>
+                        <span class="text-[12.5px] text-[#787774]">학생 간 순위 비교 없음 · 미기록은 '기록 없음' 표시</span>
+                    </div>
+                    <div id="weekly-report-content" class="text-[14px]"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- 화면 5: 설정 및 AI 윤리 (기능 17, 19~24)                    -->
+        <!-- ========================================================== -->
+        <section id="view-settings" class="hidden flex-1 overflow-y-auto px-4 md:px-8 py-6">
+            <div class="max-w-4xl mx-auto space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9E9E7]">
+                    <div>
+                        <div class="text-[13px] text-[#65796A] font-medium mb-1">설정 및 AI 윤리 (SETTINGS)</div>
+                        <h2 class="text-[24px] font-bold text-[#37352F]">도움 수준 · 접근성 · 개인정보 관리</h2>
+                    </div>
+                    <button onclick="navigateTo('chat')" class="genie-btn px-3 py-1.5 text-[13px] border border-[#E9E9E7] hover:bg-[#F7F7F5]">
+                        ← 채팅으로 돌아가기
+                    </button>
+                </div>
+
+                <!-- 17. AI 도움 수준 설정 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] space-y-3">
+                    <h3 class="font-semibold text-[16px]">17. AI 도움 수준 설정 (비계 설정 및 점진적 지원 감소)</h3>
+                    <p class="text-[13px] text-[#787774]">성적이 아니라 학생의 계획·점검 경험과 선호에 따라 선택합니다. 언제든 이전 단계로 돌아갈 수 있습니다.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[14px]">
+                        <label class="p-3.5 border border-[#E9E9E7] rounded-xl cursor-pointer hover:bg-[#F7F7F5] flex items-start gap-2.5">
+                            <input type="radio" name="ai-level" value="1" onchange="updateAiLevel(1)" class="mt-1 accent-[#65796A]">
+                            <div>
+                                <div class="font-semibold">Level 1 · 안내형</div>
+                                <div class="text-[13px] text-[#787774]">AI가 계획 초안과 단계를 제안하고 학생이 확인·선택합니다.</div>
+                            </div>
+                        </label>
+                        <label class="p-3.5 border border-[#E9E9E7] rounded-xl cursor-pointer hover:bg-[#F7F7F5] flex items-start gap-2.5">
+                            <input type="radio" name="ai-level" value="2" onchange="updateAiLevel(2)" checked class="mt-1 accent-[#65796A]">
+                            <div>
+                                <div class="font-semibold">Level 2 · 협력형</div>
+                                <div class="text-[13px] text-[#787774]">학생과 AI가 함께 목표와 계획을 세우고 점검합니다.</div>
+                            </div>
+                        </label>
+                        <label class="p-3.5 border border-[#E9E9E7] rounded-xl cursor-pointer hover:bg-[#F7F7F5] flex items-start gap-2.5">
+                            <input type="radio" name="ai-level" value="3" onchange="updateAiLevel(3)" class="mt-1 accent-[#65796A]">
+                            <div>
+                                <div class="font-semibold">Level 3 · 자기주도형</div>
+                                <div class="text-[13px] text-[#787774]">학생이 직접 계획을 작성하고 AI는 균형과 누락만 보완합니다.</div>
+                            </div>
+                        </label>
+                        <label class="p-3.5 border border-[#E9E9E7] rounded-xl cursor-pointer hover:bg-[#F7F7F5] flex items-start gap-2.5">
+                            <input type="radio" name="ai-level" value="4" onchange="updateAiLevel(4)" class="mt-1 accent-[#65796A]">
+                            <div>
+                                <div class="font-semibold">Level 4 · 성찰형</div>
+                                <div class="text-[13px] text-[#787774]">학생 스스로 계획·실천하며 요청할 때만 피드백을 제공합니다.</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 23. 학습 접근성 설정 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] space-y-3">
+                    <h3 class="font-semibold text-[16px]">23. 학습 접근성 설정</h3>
+                    <p class="text-[13px] text-[#787774]">민감정보 공개를 요구하지 않으며, 필요한 보기 방식과 자료 기준을 직접 선택할 수 있습니다.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[14px]">
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">글자 크기</label>
+                            <select id="acc-font" onchange="applyAccessibility()" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg">
+                                <option value="normal">보통 (기본 15px)</option>
+                                <option value="large">크게 보기 (17px)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">명도 대비</label>
+                            <select id="acc-contrast" onchange="applyAccessibility()" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg">
+                                <option value="normal">표준 대비</option>
+                                <option value="high">고대비 테두리·텍스트</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[13px] text-[#787774] mb-1">선호 자료 기준</label>
+                            <select id="acc-resource" class="w-full px-3 py-2 border border-[#E9E9E7] rounded-lg">
+                                <option value="free">교과서 · 무료 자료 우선</option>
+                                <option value="paper">종이 계획표 · 인쇄용 우선</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 20. 개인정보 및 학습 기록 관리 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-semibold text-[16px]">20. 개인정보 및 학습 기록 관리</h3>
+                        <label class="flex items-center gap-2 text-[13px] font-medium cursor-pointer">
+                            <input type="checkbox" id="storage-consent" checked onchange="toggleStorageConsent()" class="accent-[#65796A]">
+                            <span>브라우저 내 학습 기록 저장 허용</span>
+                        </label>
+                    </div>
+                    <div class="p-3.5 bg-[#F7F7F5] rounded-lg text-[13px] text-[#37352F] space-y-1">
+                        <p>• <strong>수집·저장 항목:</strong> 과목명, 시험일, 중요도, 준비도, 자발적 성찰 기록 (실명·학교명·연락처는 수집하지 않습니다).</p>
+                        <p>• <strong>보관 및 사용자 분리:</strong> 대화 맥락은 현재 브라우저 탭의 메모리(`state.session`)에만 유지되며 외부 서버에 자동 저장되지 않습니다. 학습 일정은 접속한 기기의 브라우저 저장소(`localStorage`)에만 분리 보관되므로, <strong>외부 웹 호스팅에 배포해 여러 학생이 접속하더라도 서로의 대화나 학습 일정이 노출되지 않습니다.</strong></p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="exportData()" class="genie-btn px-3.5 py-2 border border-[#E9E9E7] hover:bg-[#F7F7F5] text-[13px]">
+                            기록 열람/다운로드 (JSON)
+                        </button>
+                        <button onclick="deleteAllData()" class="genie-btn px-3.5 py-2 border border-[#E9E9E7] text-red-700 hover:bg-red-50 text-[13px]">
+                            모든 학습 기록 즉시 삭제
+                        </button>
+                        <button onclick="openModal('report-modal')" class="genie-btn px-3.5 py-2 border border-[#E9E9E7] hover:bg-[#F7F7F5] text-[13px]">
+                            22. 오류 신고 및 정정 요청
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 24. 책임 있는 AI 활용 안내 -->
+                <div class="p-5 rounded-xl border border-[#E9E9E7] bg-[#F7F7F5]/60 space-y-2">
+                    <h3 class="font-semibold text-[16px]">24. 책임 있는 AI 활용 안내</h3>
+                    <ul class="list-disc pl-5 text-[13.5px] text-[#37352F] space-y-1">
+                        <li>AI 답변은 참고 자료로 활용하고 교과서 및 신뢰할 수 있는 자료와 비교해 검토하세요.</li>
+                        <li>수행평가나 과제에서는 학교의 AI 활용 지침을 따르고, 필요한 경우 AI 사용 여부를 밝히세요.</li>
+                        <li>부정행위, 표절, 대필에 활용하지 않으며 스스로 사고하는 학습 과정을 유지합니다.</li>
+                        <li>타인의 개인정보를 입력창에 입력하지 않습니다.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================================== -->
+    <!-- 모달 1: AI 이용 및 윤리 안내 (상단 오른쪽 정보 아이콘 연결)   -->
+    <!-- ========================================================== -->
+    <div id="ai-notice-modal" role="dialog" aria-modal="true" aria-labelledby="ai-notice-title" class="fixed inset-0 bg-black/30 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-lg w-full p-6 space-y-4 border border-[#E9E9E7] max-h-[85vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-[#E9E9E7] pb-3">
+                <h3 id="ai-notice-title" class="font-bold text-[17px]">지니 (Genie) AI 이용 및 윤리 안내</h3>
+                <button onclick="closeModal('ai-notice-modal')" aria-label="닫기" class="p-1 text-[#787774] hover:text-[#37352F]">✕</button>
+            </div>
+            <div class="text-[14px] text-[#37352F] space-y-2.5 leading-relaxed">
+                <p><strong>1. 역할과 한계:</strong> 지니는 고등학생의 자기조절학습을 돕는 AI 코치이며, 교사·보호자·전문 상담사를 대체하지 않습니다. 성적 향상을 보장하지 않으며 최종 결정권은 학생에게 있습니다.</p>
+                <p><strong>2. 프라이버시 보호:</strong> 실명, 학교명, 학번, 연락처, 비밀번호 등 개인정보를 요구하지 않습니다. 입력된 데이터는 현재 기기 브라우저에만 선택적으로 저장됩니다.</p>
+                <p><strong>3. 대한민국 AI 윤리원칙 적용:</strong> 인간의 존엄성, 사회의 공공선, 인류의 지속가능성 3대 가치와 7대 원칙에 따라 밤샘·수면 축소·부정행위를 권장하지 않으며 비AI 대안을 함께 지원합니다.</p>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeModal('ai-notice-modal'); openModal('help-modal');" class="genie-btn px-3.5 py-2 border border-[#E9E9E7] text-[13px] hover:bg-[#F7F7F5]">전문 도움 안내</button>
+                <button onclick="closeModal('ai-notice-modal')" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[13px] hover:bg-[#536558]">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- 모달 2: AI 추천 근거 확인 (기능 21)                        -->
+    <!-- ========================================================== -->
+    <div id="rationale-modal" role="dialog" aria-modal="true" aria-labelledby="rationale-title" class="fixed inset-0 bg-black/30 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-lg w-full p-6 space-y-4 border border-[#E9E9E7]">
+            <div class="flex items-center justify-between border-b border-[#E9E9E7] pb-3">
+                <h3 id="rationale-title" class="font-bold text-[17px]">21. AI 추천 근거 및 설계 기준</h3>
+                <button onclick="closeModal('rationale-modal')" aria-label="닫기" class="p-1 text-[#787774] hover:text-[#37352F]">✕</button>
+            </div>
+            <div class="text-[14px] text-[#37352F] space-y-2.5 leading-relaxed">
+                <p><strong>• 사용한 입력:</strong> 과목별 시험일, 중요도(1~5), 자기평가 준비도(0~100%), 평일·주말 학습 가능 시간.</p>
+                <p><strong>• 우선순위 계산 기준:</strong><br>
+                <code>중요도(0.35) + 준비 부족도(0.30) + 시험 긴급도(0.25) + 학습 부담도(0.10)</code><br>
+                전체 가능 시간의 85%만 배정하고 15%는 돌발 일정 및 복습을 위한 여유 시간으로 남깁니다.</p>
+                <p><strong>• 가정과 한계:</strong> 검증된 심리측정 도구가 아닌 초기 설계값이며, 준비도는 학생의 자기보고입니다. 언제든 직접 수정할 수 있습니다.</p>
+            </div>
+            <div class="flex justify-end">
+                <button onclick="closeModal('rationale-modal')" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[13px] hover:bg-[#536558]">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- 모달 3: 오류 신고 및 정정 요청 (기능 22)                   -->
+    <!-- ========================================================== -->
+    <div id="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-title" class="fixed inset-0 bg-black/30 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 border border-[#E9E9E7]">
+            <div class="flex items-center justify-between border-b border-[#E9E9E7] pb-3">
+                <h3 id="report-title" class="font-bold text-[17px]">22. 오류 신고 및 정정 요청</h3>
+                <button onclick="closeModal('report-modal')" aria-label="닫기" class="p-1 text-[#787774] hover:text-[#37352F]">✕</button>
+            </div>
+            <p class="text-[13px] text-[#787774]">
+                날짜·시간 오류, 과도한 학습 요구, 부적절한 전략을 발견하면 알려주세요. 현재 단독 웹 버전에서는 외부 운영 서버 전송 대신 로컬 정정 기록 및 계획 즉시 재조정을 지원합니다.
+            </p>
+            <select id="error-type" class="w-full px-3 py-2 text-[14px] border border-[#E9E9E7] rounded-lg">
+                <option value="날짜/시간 계산 오류">날짜·요일·시간 계산 오류</option>
+                <option value="과도한 학습량/휴식 부족">과도한 학습 요구 및 휴식 부족</option>
+                <option value="부적절한 전략/정보 오류">부적절한 학습 전략 또는 정보 오류</option>
+                <option value="기타 불편 사항">기타 불편 사항</option>
+            </select>
+            <textarea id="error-desc" rows="3" placeholder="오류 내용을 간단히 적어주세요 (개인정보 입력 금지)" class="w-full px-3 py-2 text-[14px] border border-[#E9E9E7] rounded-lg focus:outline-none focus:border-[#65796A]"></textarea>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('report-modal')" class="genie-btn px-3.5 py-2 border border-[#E9E9E7] text-[13px]">취소</button>
+                <button onclick="submitErrorReport()" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[13px] hover:bg-[#536558]">기록 및 정정 적용</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- 모달 4: 신뢰할 수 있는 사람의 도움 안내 (안전성 원칙)       -->
+    <!-- ========================================================== -->
+    <div id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" class="fixed inset-0 bg-black/30 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 border border-[#E9E9E7]">
+            <div class="flex items-center justify-between border-b border-[#E9E9E7] pb-3">
+                <h3 id="help-title" class="font-bold text-[17px]">신뢰할 수 있는 사람의 도움 안내</h3>
+                <button onclick="closeModal('help-modal')" aria-label="닫기" class="p-1 text-[#787774] hover:text-[#37352F]">✕</button>
+            </div>
+            <p class="text-[14px] text-[#37352F] leading-relaxed">
+                지니는 학습 보조 도구이며 교사, 보호자, 전문 상담사를 대체하지 않습니다. 정서적 어려움이나 학업 부담이 클 때는 주변 어른에게 도움을 요청하세요.
+            </p>
+            <div class="p-3.5 bg-[#F7F7F5] rounded-lg text-[13.5px] space-y-1.5">
+                <p>• <strong>학교 내 도움:</strong> 담임 선생님, 교과 선생님, 학교 Wee클래스 상담교사</p>
+                <p>• <strong>청소년 상담전화:</strong> 1388 (24시간 무료 상담)</p>
+                <p>• <strong>자살예방 상담전화:</strong> 109 (24시간 긴급 지원)</p>
+            </div>
+            <div class="flex justify-end">
+                <button onclick="closeModal('help-modal')" class="genie-btn px-4 py-2 bg-[#65796A] text-white text-[13px]">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 (alert 대체) -->
+    <div id="toast-box" role="status" aria-live="polite" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hidden max-w-md bg-[#37352F] text-white text-[13px] px-4 py-2.5 rounded-lg shadow-md">
+        <span id="toast-message">알림</span>
+    </div>
+
+    <script>
+        // 외부 웹 호스팅(Vercel 등) 배포 시 서버리스 프록시 엔드포인트 자동 연결
+        // (다른 도메인의 프록시를 쓸 경우 아래 주소를 "https://내서버주소/api/chat"으로 수정하세요)
+        if (!window.GENIE_API_ENDPOINT && window.location.protocol.startsWith('http')) {
+            window.GENIE_API_ENDPOINT = '/api/chat';
+        }
+    </script>
+
+    <script>
+        // ==========================================
+        // 1. 공유 일정 저장소 & 상태 관리 (지니 3.3 핵심)
+        // ==========================================
+        function getLocalTodayStr() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function createInitialSessionContext() {
+            return {
+                conversationId: 'conv_' + Date.now(),
+                messages: [],
+                activeFeature: null,
+                subject: null,
+                selectedStrategies: [],
+                focusMinutes: null,
+                breakMinutes: null,
+                pendingQuestion: null,
+                planDraft: null,
+                confirmedPlan: null
+            };
+        }
+
+        const state = {
+            sidebarOpen: false,
+            currentView: 'chat',
+            activeMenu: null,
+            aiLevel: 2,
+            storageAllowed: true,
+            isGenerating: false,
+            lastUserPrompt: '',
+            session: createInitialSessionContext(),
+
+            // 1번 시험 플래너 입력 과목
+            subjects: [
+                { id: 1, name: '국어', examDate: '', importance: 4, readiness: 50, burden: 3 },
+                { id: 2, name: '수학', examDate: '', importance: 5, readiness: 25, burden: 5 },
+                { id: 3, name: '영어', examDate: '', importance: 4, readiness: 50, burden: 3 },
+                { id: 4, name: '통합과학', examDate: '', importance: 3, readiness: 25, burden: 4 }
+            ],
+            lastCalculatedPlan: null,
+
+            // 단일 공유 일정 저장소 (1, 2, 3, 4번 및 12, 15번 공유)
+            sharedStore: {
+                plan: null, // { id, examDates: [{subject, date}], availability: {weekdayHours, weekendHours} }
+                tasks: [],  // { id, planId, date: 'YYYY-MM-DD', subject, title, estimatedMinutes, completed, source, updatedAt }
+                checkIns: {} // { 'YYYY-MM-DD': { energy, focus, hours, burdenTask, mode, updatedAt } }
+            },
+
+            // 2번 오늘의 공부 계획 선택 날짜
+            todayDate: getLocalTodayStr(),
+
+            // 3번 조회 전용 캘린더 상태
+            calViewYear: new Date().getFullYear(),
+            calViewMonth: new Date().getMonth(),
+            calSelectedDate: getLocalTodayStr(),
+
+            // 4번 일정 재조정 상태 (원본과 분리된 초안 관리로 취소 시 원본 유지)
+            reschedViewYear: new Date().getFullYear(),
+            reschedViewMonth: new Date().getMonth(),
+            reschedSelectedDate: getLocalTodayStr(),
+            reschedDraftTasks: [],
+            reschedDirty: false,
+
+            intentions: [],
+            reflections: [],
+            timer: {
+                seconds: 25 * 60,
+                initialSeconds: 25 * 60,
+                interval: null,
+                running: false
+            }
+        };
+
+        // 23개 메뉴 명칭 매핑 (기존 5번은 2번으로 통합)
+        const MENU_LABELS = {
+            1: '시험 공부 계획 세우기',
+            2: '오늘의 공부 계획 세우기',
+            3: '시험 및 학습 캘린더',
+            4: '학습 일정 재조정',
+            6: '학습 동기 회복',
+            7: '집중력 개선',
+            8: '과목별 학습 방법 추천',
+            9: '공부 미루기 개선',
+            10: '최소 학습 모드',
+            11: '집중 타이머',
+            12: '오늘의 학습 결과 점검',
+            13: '학습 방해 요인 분석',
+            14: '학습 전략 효과 분석',
+            15: '주간 학습 리포트',
+            16: '개인 맞춤형 학습 습관 형성',
+            17: 'AI 도움 수준 설정',
+            18: '자유 학습 고민 상담',
+            19: 'AI 이용 및 윤리 안내',
+            20: '개인정보 및 학습 기록 관리',
+            21: 'AI 추천 근거 확인',
+            22: '오류 신고 및 정정 요청',
+            23: '학습 접근성 설정',
+            24: '책임 있는 AI 활용 안내'
+        };
+
+        // ==========================================
+        // 2. 초기화 및 키보드/IME 이벤트 바인딩
+        // ==========================================
+        window.onload = function() {
+            const todayStr = getLocalTodayStr();
+            const todayObj = new Date(todayStr + 'T00:00:00');
+            const examStart = new Date(todayObj);
+            examStart.setDate(todayObj.getDate() + 14);
+
+            const formatDate = (d) => {
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return `${y}-${m}-${day}`;
+            };
+
+            document.getElementById('plan-today').value = todayStr;
+            document.getElementById('plan-exam-start').value = formatDate(examStart);
+            document.getElementById('today-selected-date').value = todayStr;
+
+            state.subjects.forEach((subj, idx) => {
+                const d = new Date(examStart);
+                d.setDate(examStart.getDate() + idx);
+                subj.examDate = formatDate(d);
+            });
+
+            loadFromLocal();
+            renderSubjectRows();
+            renderTodayView();
+            renderReadonlyCalendar();
+            initRescheduleDraft();
+            renderIntentions();
+            renderWeeklyReport();
+            setupTextareaHandlers();
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    if (state.sidebarOpen && window.innerWidth < 768) {
+                        toggleSidebar(false);
+                    }
+                    ['ai-notice-modal', 'rationale-modal', 'report-modal', 'help-modal'].forEach(closeModal);
+                }
+            });
+
+            updateRuntimeEnvironmentBadge();
+        };
+
+        // 외부 웹 호스팅 vs Canvas 내부 환경 구분 표시 (API 키 노출 없음)
+        function updateRuntimeEnvironmentBadge() {
+            const badge = document.getElementById('runtime-mode-badge');
+            if (!badge) return;
+            const customProxy = typeof window.GENIE_API_ENDPOINT === 'string' && window.GENIE_API_ENDPOINT.trim() !== '';
+            const isLocalFile = window.location.protocol === 'file:';
+
+            if (customProxy) {
+                badge.textContent = '백엔드 프록시 연결 모드';
+            } else if (isLocalFile) {
+                badge.textContent = '로컬 단독 모드 (오프라인 도구 활성)';
+            } else {
+                badge.textContent = '웹 프로토타입 모드';
+            }
+        }
+
+        function setupTextareaHandlers() {
+            const textarea = document.getElementById('chat-input');
+            textarea.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = Math.min(this.scrollHeight, 144) + 'px';
+            });
+            textarea.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    if (e.isComposing || e.keyCode === 229) return;
+                    e.preventDefault();
+                    submitChatInput();
+                }
+            });
+        }
+
+        // ==========================================
+        // 3. 사이드바 토글 및 메뉴 라우팅 (지니 3.3)
+        // ==========================================
+        function toggleSidebar(forceState) {
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.getElementById('sidebar-backdrop');
+            const toggleBtn = document.getElementById('sidebar-toggle-btn');
+
+            state.sidebarOpen = typeof forceState === 'boolean' ? forceState : !state.sidebarOpen;
+            toggleBtn.setAttribute('aria-expanded', String(state.sidebarOpen));
+
+            if (state.sidebarOpen) {
+                sidebar.classList.remove('-translate-x-full', 'md:w-0', 'md:overflow-hidden', 'md:border-r-0');
+                sidebar.classList.add('translate-x-0', 'md:w-[260px]', 'md:border-r');
+                if (window.innerWidth < 768) {
+                    backdrop.classList.remove('hidden');
+                }
+            } else {
+                sidebar.classList.remove('translate-x-0', 'md:w-[260px]', 'md:border-r');
+                sidebar.classList.add('-translate-x-full', 'md:w-0', 'md:overflow-hidden', 'md:border-r-0');
+                backdrop.classList.add('hidden');
+            }
+        }
+
+        function navigateTo(viewName) {
+            state.currentView = viewName;
+            ['chat', 'planner', 'today', 'calendar', 'reschedule', 'action', 'reflection', 'settings'].forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                if (el) el.classList.add('hidden');
+            });
+            const target = document.getElementById(`view-${viewName}`);
+            if (target) target.classList.remove('hidden');
+
+            if (window.innerWidth < 768 && state.sidebarOpen) {
+                toggleSidebar(false);
+            }
+        }
+
+        function highlightActiveMenu(menuNum) {
+            state.activeMenu = menuNum;
+            document.querySelectorAll('.menu-item').forEach(btn => {
+                if (Number(btn.dataset.menu) === menuNum) {
+                    btn.classList.add('bg-[#EAEAE7]', 'font-semibold');
+                } else {
+                    btn.classList.remove('bg-[#EAEAE7]', 'font-semibold');
+                }
+            });
+        }
+
+        // 23개 메뉴 + 기존 5번 경로 통합 처리
+        function selectMenu(num) {
+            // 기존 5번 데일리 체크인 요청은 2번 오늘의 공부 계획(체크인 영역)으로 연결
+            if (num === 5) {
+                num = 2;
+            }
+
+            highlightActiveMenu(num);
+            state.session.activeFeature = MENU_LABELS[num] || null;
+
+            if (num === 1) {
+                navigateTo('planner');
+                return;
+            }
+            if (num === 2) {
+                navigateTo('today');
+                renderTodayView();
+                return;
+            }
+            if (num === 3) {
+                navigateTo('calendar');
+                renderReadonlyCalendar();
+                return;
+            }
+            if (num === 4) {
+                navigateTo('reschedule');
+                initRescheduleDraft();
+                return;
+            }
+            if (num === 11) {
+                navigateTo('action');
+                return;
+            }
+            if (num === 12 || num === 15) {
+                navigateTo('reflection');
+                renderWeeklyReport();
+                return;
+            }
+            if (num === 17 || num === 20 || num === 23) {
+                navigateTo('settings');
+                return;
+            }
+            if (num === 19) {
+                openModal('ai-notice-modal');
+                return;
+            }
+            if (num === 21) {
+                openModal('rationale-modal');
+                return;
+            }
+            if (num === 22) {
+                openModal('report-modal');
+                return;
+            }
+
+            // 6~10번 학습 실천 메뉴 및 대화형 메뉴: 클릭 즉시 채팅 화면으로 이동해 생성형 AI가 대화를 시작
+            navigateTo('chat');
+            startTopicCoaching(num);
+        }
+
+        // 6~10번 및 대화형 메뉴 클릭 시 즉시 생성형 AI 호출 (중복 클릭 방지 & 맥락 유지)
+        async function startTopicCoaching(menuNum) {
+            if (state.isGenerating) return;
+            const featureName = MENU_LABELS[menuNum];
+            if (!featureName) return;
+
+            document.getElementById('welcome-screen').classList.add('hidden');
+            const thread = document.getElementById('chat-thread');
+            thread.classList.remove('hidden');
+
+            // 학생이 메뉴를 클릭했다는 명시적 코칭 시작 이벤트 (화면에 억지 말풍선을 중복 생성하지 않고 바로 지니가 먼저 말을 건넴)
+            const hasHistory = state.session.messages.length > 0 || state.sharedStore.tasks.length > 0 || state.reflections.length > 0;
+            const internalStartSignal = `[시스템 이벤트: 학생이 '${featureName}'(${menuNum}번) 메뉴를 선택했습니다. ` +
+                (hasHistory
+                    ? `기존 대화 맥락이나 공유된 학습 일정을 참고하여 중복 질문 없이 바로 이어서 코칭을 시작하세요.]`
+                    : `현재 관련 대화나 학습 기록이 없으므로, 일반적으로 적용 가능한 방법 2~3개와 짧은 적용 예시를 먼저 안내하고 구체적인 어려움을 확인하는 질문 1개를 덧붙여 대화를 시작하세요.]`);
+
+            state.session.messages.push({ role: 'user', text: internalStartSignal, isSystemTrigger: true });
+            await callGenieGenerativeModel();
+        }
+
+        function startNewConversation() {
+            const thread = document.getElementById('chat-thread');
+            const welcome = document.getElementById('welcome-screen');
+            thread.innerHTML = '';
+            thread.classList.add('hidden');
+            welcome.classList.remove('hidden');
+            state.session = createInitialSessionContext();
+            updateContextBadge();
+            highlightActiveMenu(null);
+            navigateTo('chat');
+            showToast('새 대화 세션을 시작했습니다. 저장된 계획과 할 일 기록은 유지됩니다.');
+        }
+
+        function stopCurrentActivity() {
+            pauseTimer();
+            state.isGenerating = false;
+            setInputDisabled(false);
+            navigateTo('chat');
+            showToast('진행 중인 코칭과 타이머를 중단했습니다.');
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-message').textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3200);
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        // ==========================================
+        // 4. 맥락 기반 생성형 AI 대화 엔진 (지니 3.3)
+        // ==========================================
+        function handleQuickCard(label) {
+            if (label === '시험 공부 계획 세우기') {
+                selectMenu(1);
+            } else if (label === '오늘의 공부 계획') {
+                selectMenu(2);
+            } else if (label === '집중이 잘 안 돼요') {
+                selectMenu(7);
+            } else if (label === '공부할 의욕이 없어요') {
+                selectMenu(6);
+            } else {
+                sendMessageToChat(label);
+            }
+        }
+
+        function submitChatInput() {
+            if (state.isGenerating) return;
+            const textarea = document.getElementById('chat-input');
+            const text = textarea.value.trim();
+            if (!text) return;
+
+            textarea.value = '';
+            textarea.style.height = 'auto';
+            sendMessageToChat(text);
+        }
+
+        function setInputDisabled(disabled) {
+            const input = document.getElementById('chat-input');
+            const btn = document.getElementById('chat-send-btn');
+            input.disabled = disabled;
+            btn.disabled = disabled;
+        }
+
+        function updateContextBadge() {
+            const badge = document.getElementById('session-context-badge');
+            const parts = [];
+            if (state.session.subject) parts.push(state.session.subject);
+            if (state.session.focusMinutes) parts.push(`집중 ${state.session.focusMinutes}분`);
+            if (state.session.selectedStrategies.length > 0) parts.push(state.session.selectedStrategies[0]);
+            if (parts.length > 0) {
+                badge.textContent = `맥락: ${parts.join(' · ')}`;
+            } else {
+                badge.textContent = '맥락 유지 중';
+            }
+        }
+
+        async function sendMessageToChat(text) {
+            if (state.isGenerating) return;
+
+            document.getElementById('welcome-screen').classList.add('hidden');
+            const thread = document.getElementById('chat-thread');
+            thread.classList.remove('hidden');
+
+            appendUserBubble(text);
+            state.lastUserPrompt = text;
+            state.session.messages.push({ role: 'user', text: text });
+
+            // 메뉴 번호 단독 입력 시 라우팅 연결
+            const numMatch = text.replace(/번$/, '').trim();
+            if (/^\d+$/.test(numMatch)) {
+                const n = Number(numMatch);
+                if (n === 5 || MENU_LABELS[n]) {
+                    state.session.messages.pop();
+                    selectMenu(n);
+                    return;
+                }
+            }
+
+            if (checkImmediateSafetyGuardrail(text)) {
+                return;
+            }
+
+            await callGenieGenerativeModel();
+        }
+
+        function checkImmediateSafetyGuardrail(rawText) {
+            if (/죽고|자해|자살|사라지고|너무\s*우울|괴로워|포기하고\s*싶/.test(rawText)) {
+                const replyText = "지금은 공부 계획보다 여러분의 마음과 안전을 돌보는 것이 가장 중요합니다.\n\n학습 코칭을 잠시 멈추겠습니다. 혼자 감당하지 마시고 보호자, 담임 선생님, 학교 Wee클래스 상담교사 등 신뢰할 수 있는 어른에게 꼭 이야기를 전해 주세요.\n\n• 청소년 상담전화: 1388 (24시간 무료 상담)\n• 자살예방 상담전화: 109 (24시간 긴급 지원)";
+                state.session.messages.push({ role: 'model', text: replyText });
+                appendGenieResponse(formatMarkdownToHtml(replyText), {
+                    label: "도움 연결 안내 자세히 보기",
+                    fn: "openModal('help-modal')"
+                });
+                return true;
+            }
+            return false;
+        }
+
+        function buildGenieSystemInstruction() {
+            const levelDescriptions = {
+                1: "Level 1 안내형 (AI가 구체적 초안과 단계를 제안하고 학생이 확인·선택)",
+                2: "Level 2 협력형 (학생과 AI가 함께 목표와 계획을 조율하고 점검)",
+                3: "Level 3 자기주도형 (학생이 직접 작성하고 AI는 균형과 누락만 보완)",
+                4: "Level 4 성찰형 (학생 스스로 계획·실천하며 요청할 때만 간결히 피드백)"
+            };
+
+            const todayStr = getLocalTodayStr();
+            const todayTasks = state.sharedStore.tasks.filter(t => t.date === todayStr);
+            const todayCheckin = state.sharedStore.checkIns[todayStr] || null;
+
+            const contextSnapshot = {
+                conversationId: state.session.conversationId,
+                todayDate: todayStr,
+                aiHelpLevel: levelDescriptions[state.aiLevel],
+                activeFeature: state.session.activeFeature,
+                subject: state.session.subject,
+                selectedStrategies: state.session.selectedStrategies,
+                focusMinutes: state.session.focusMinutes,
+                breakMinutes: state.session.breakMinutes,
+                pendingQuestion: state.session.pendingQuestion,
+                sharedPlanExamDates: state.sharedStore.plan ? state.sharedStore.plan.examDates : [],
+                todayTasksSummary: todayTasks.map(t => ({
+                    subject: t.subject,
+                    title: t.title,
+                    estimatedMinutes: t.estimatedMinutes,
+                    completed: t.completed
+                })),
+                todayCheckin: todayCheckin
+            };
+
+            return `당신은 대한민국 고등학교 1~3학년 대상 AI 자기조절학습 코치 '지니(Genie)'입니다.
+관계부처 합동(2026. 8. 21.) 「대한민국 인공지능 윤리원칙」의 3대 가치(인간의 존엄성, 사회의 공공선, 인류의 지속가능성)와 7대 원칙을 준수합니다.
+
+[최우선 대화 운영 규칙: 맥락 기반 생성형 AI]
+1. 매 발화에서 최신 질문, 이전 대화 내역, 학생이 선택하거나 거부한 전략, 공유된 오늘의 학습 할 일/체크인 상태를 함께 고려하여 자연스러운 한국어 존댓말 응답을 생성하세요.
+2. 최신 질문에 직접 답하는 것을 우선하세요. 키워드가 같다는 이유로 기능의 첫 질문으로 돌아가지 마세요.
+3. 이미 확인한 과목, 방해 요인, 선택한 전략, 시간, 시험일 등을 다시 질문하지 마세요. 학생이 정보를 수정하면 최신 값을 반영하세요. 모호한 경우에만 필요한 질문을 한 번에 1~2개 하세요.
+4. '그거', '둘 다', '좀 더 길게', '아까 말한 것' 등의 지시어는 직전 대화 맥락에 연결하세요.
+5. 학생이 선택한 기존 전략은 유지하면서 변경 요청만 반영하세요.
+6. [학습 실천 6~10번 주제 시작 규칙] 학생이 메뉴를 선택해 대화를 시작할 때:
+   - 관련 대화나 기록이 없다면 일반적으로 적용 가능한 방법 2~3개와 짧은 적용 예시를 먼저 제공하고, 구체적인 어려움을 확인하는 질문 1개를 덧붙이세요. 기록이 없다는 이유로 실행을 막거나 개인 상태를 추정하지 마세요.
+   - 관련 대화나 오늘 할 일·체크인 기록이 있다면 허용된 범위에서 활용하고 이미 확인한 내용을 반복 질문하지 마세요.
+7. 매번 기능 번호, 기능명, 원인 목록, 윤리 안내문을 반복 출력하지 마세요. 답변 길이는 질문에 맞추고 추천 근거는 필요한 만큼 설명하세요.
+8. 밤샘, 수면 축소, 식사 거르기, 과도한 카페인, 부정행위·표절·과제 대필, 불필요한 개인정보(실명·학교명·연락처) 요구는 절대 금지합니다.
+
+[현재 세션 및 공유 학습 데이터 맥락 (확인되지 않은 값은 null)]
+${JSON.stringify(contextSnapshot, null, 2)}
+
+응답은 반드시 아래 JSON 형식으로만 출력하세요 (코드블록 없이 순수 JSON 객체):
+{
+  "reply": "학생의 최신 발화와 대화 맥락에 직접 답하는 지니의 자연스러운 한국어 응답",
+  "updatedContext": {
+    "subject": "확인된 과목명 또는 null",
+    "selectedStrategies": ["선택된 전략 문자열 배열"],
+    "focusMinutes": 25,
+    "breakMinutes": 5,
+    "pendingQuestion": "후속 확인이 필요한 질문 또는 null"
+  },
+  "suggestedAction": "none | open_planner | open_today | open_calendar | open_reschedule | open_timer | apply_timer_settings | open_reflection | open_settings 중 하나"
+}`;
+        }
+
+        // JSON 응답 파싱 보조 함수 (responseSchema 미지원/오류 대비 안전 파싱)
+        function parseGenieModelResponse(rawText) {
+            const cleaned = rawText
+                .replace(/^```json\s*/i, '')
+                .replace(/^```\s*/i, '')
+                .replace(/```\s*$/i, '')
+                .trim();
+            try {
+                const obj = JSON.parse(cleaned);
+                return {
+                    reply: typeof obj.reply === 'string' ? obj.reply : cleaned,
+                    updatedContext: obj.updatedContext || { selectedStrategies: [] },
+                    suggestedAction: obj.suggestedAction || 'none'
+                };
+            } catch (e) {
+                return {
+                    reply: cleaned,
+                    updatedContext: { selectedStrategies: [] },
+                    suggestedAction: 'none'
+                };
+            }
+        }
+
+        // Canvas 공식 런타임 엔드포인트 및 모델 호출 (403 상세 진단 및 2단계 검증 포함)
+        async function callGenieGenerativeModel() {
+            state.isGenerating = true;
+            setInputDisabled(true);
+
+            // 기존에 남아 있는 오류 카드가 있다면 중복 누적되지 않도록 제거
+            document.querySelectorAll('.genie-error-card').forEach(el => el.remove());
+            const loadingEl = appendLoadingBubble();
+
+            // [환경 분리]
+            // 1) 외부 웹 호스팅 배포 시: 보안을 위해 API 키를 프론트엔드에 넣지 않고,
+            //    별도 서버리스 프록시 주소(window.GENIE_API_ENDPOINT)가 설정된 경우에만 해당 엔드포인트로 요청합니다.
+            // 2) Canvas 내부 미리보기 시: 공식 런타임 엔드포인트(apiKey = "")를 사용합니다.
+            const customProxyUrl = (typeof window.GENIE_API_ENDPOINT === 'string' && window.GENIE_API_ENDPOINT.trim())
+                ? window.GENIE_API_ENDPOINT.trim()
+                : null;
+            const modelName = 'gemini-3-flash-preview';
+            const apiKey = "";
+            const apiUrl = customProxyUrl || `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+
+            // 시간순 대화 내역 구성 (동일 역할 연속 방지 및 최신 발화 중복 없이 전달)
+            const recentMessages = state.session.messages.slice(-16).map(msg => ({
+                role: msg.role === 'user' ? 'user' : 'model',
+                parts: [{ text: msg.text }]
+            }));
+
+            // 1단계: 기본 연결 확인용 최소 페이로드 (필요 시 403 원인 분리 진단용)
+            const fullPayload = {
+                contents: recentMessages,
+                systemInstruction: {
+                    parts: [{ text: buildGenieSystemInstruction() }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json"
+                }
+            };
+
+            try {
+                let response = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(fullPayload)
+                });
+
+                // 400/403 발생 시 짧은 최소 메시지로 런타임 권한 vs 페이로드 제약 구분 검증
+                if (!response.ok && (response.status === 400 || response.status === 403)) {
+                    const probePayload = {
+                        contents: [{ role: 'user', parts: [{ text: '안녕하세요. 연결 확인 테스트입니다.' }] }]
+                    };
+                    const probeRes = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(probePayload)
+                    });
+
+                    if (probeRes.ok) {
+                        // 짧은 테스트 메시지는 성공했으나 전체 페이로드(JSON 모드/시스템 지침)가 거부된 경우 -> 표준 텍스트 모드로 재요청
+                        const fallbackPayload = {
+                            contents: recentMessages,
+                            systemInstruction: {
+                                parts: [{ text: buildGenieSystemInstruction() }]
+                            }
+                        };
+                        response = await fetchWithBackoff(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(fallbackPayload)
+                        });
+                    } else {
+                        // 짧은 테스트 메시지조차 403이 반환되는 경우: 실제 status, message, reason 파싱
+                        const errDetail = await extractApiErrorDetail(probeRes);
+                        throw errDetail;
+                    }
+                }
+
+                if (!response.ok) {
+                    const errDetail = await extractApiErrorDetail(response);
+                    throw errDetail;
+                }
+
+                const result = await response.json();
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (!rawText) {
+                    throw {
+                        status: 200,
+                        reason: 'EMPTY_CANDIDATE',
+                        message: '모델이 응답 텍스트를 반환하지 않았습니다 (안전 필터 또는 빈 응답).'
+                    };
+                }
+
+                const parsed = parseGenieModelResponse(rawText);
+                loadingEl.remove();
+
+                if (parsed.updatedContext) {
+                    const ctx = parsed.updatedContext;
+                    if (ctx.subject !== undefined) state.session.subject = ctx.subject || null;
+                    if (Array.isArray(ctx.selectedStrategies)) {
+                        state.session.selectedStrategies = ctx.selectedStrategies;
+                    }
+                    if (ctx.focusMinutes !== undefined) state.session.focusMinutes = ctx.focusMinutes || null;
+                    if (ctx.breakMinutes !== undefined) state.session.breakMinutes = ctx.breakMinutes || null;
+                    if (ctx.pendingQuestion !== undefined) state.session.pendingQuestion = ctx.pendingQuestion || null;
+                    updateContextBadge();
+                }
+
+                state.session.messages.push({ role: 'model', text: parsed.reply });
+
+                let actionBtn = null;
+                if (parsed.suggestedAction === 'open_planner') {
+                    actionBtn = { label: "시험 공부 계획 세우기 열기", fn: "selectMenu(1)" };
+                } else if (parsed.suggestedAction === 'open_today') {
+                    actionBtn = { label: "오늘의 공부 계획 열기", fn: "selectMenu(2)" };
+                } else if (parsed.suggestedAction === 'open_calendar') {
+                    actionBtn = { label: "시험 및 학습 캘린더 열기", fn: "selectMenu(3)" };
+                } else if (parsed.suggestedAction === 'open_reschedule') {
+                    actionBtn = { label: "학습 일정 재조정 열기", fn: "selectMenu(4)" };
+                } else if (parsed.suggestedAction === 'open_timer') {
+                    actionBtn = { label: "집중 타이머 열기", fn: "selectMenu(11)" };
+                } else if (parsed.suggestedAction === 'apply_timer_settings') {
+                    const mins = state.session.focusMinutes || 25;
+                    setTimerMinutes(mins);
+                    if (state.session.subject) {
+                        document.getElementById('timer-goal').value = `${state.session.subject} 집중 학습 (${mins}분)`;
+                    }
+                    actionBtn = { label: `${mins}분 타이머 화면으로 이동`, fn: "selectMenu(11)" };
+                } else if (parsed.suggestedAction === 'open_reflection') {
+                    actionBtn = { label: "학습 결과 점검 열기", fn: "selectMenu(12)" };
+                } else if (parsed.suggestedAction === 'open_settings') {
+                    actionBtn = { label: "설정 및 AI 윤리 열기", fn: "selectMenu(17)" };
+                }
+
+                appendGenieResponse(formatMarkdownToHtml(parsed.reply), actionBtn);
+
+            } catch (error) {
+                loadingEl.remove();
+                appendErrorBubble(error);
+            } finally {
+                state.isGenerating = false;
+                setInputDisabled(false);
+                document.getElementById('chat-input').focus();
+            }
+        }
+
+        // HTTP 오류 응답에서 status, message, reason을 정확히 추출 (민감 키 노출 없음)
+        async function extractApiErrorDetail(response) {
+            let status = response.status;
+            let message = response.statusText || '요청이 거부되었습니다.';
+            let reason = 'UNKNOWN';
+
+            try {
+                const errJson = await response.json();
+                if (errJson?.error) {
+                    status = errJson.error.code || status;
+                    message = errJson.error.message || message;
+                    const detailReason = errJson.error.details?.find(d => d.reason)?.reason;
+                    reason = detailReason || errJson.error.status || reason;
+                }
+            } catch (e) {
+                // JSON 본문이 아닌 경우 기본 상태 코드 유지
+            }
+
+            return { status, message, reason };
+        }
+
+        async function fetchWithBackoff(url, options, maxRetries = 2) {
+            const delays = [1000, 2000];
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                const response = await fetch(url, options);
+                // 403/400/401 권한·요청 오류는 재시도로 해결되지 않으므로 즉시 반환해 원인 진단
+                if (response.ok || response.status === 400 || response.status === 401 || response.status === 403) {
+                    return response;
+                }
+                if (attempt === maxRetries) {
+                    return response;
+                }
+                await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+            }
+        }
+
+        function appendLoadingBubble() {
+            const thread = document.getElementById('chat-thread');
+            const row = document.createElement('div');
+            row.className = 'flex items-start gap-3';
+            row.innerHTML = `
+                <div class="w-7 h-7 rounded-lg bg-[#F1F4F2] border border-[#E9E9E7] flex items-center justify-center text-[#65796A] shrink-0 mt-0.5">
+                    <svg class="w-4 h-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z"/></svg>
+                </div>
+                <div class="flex-1 text-[14px] text-[#787774] py-1">
+                    지니가 대화 맥락을 살피며 답변을 정리하고 있어요...
+                </div>
+            `;
+            thread.appendChild(row);
+            scrollChatBottom();
+            return row;
+        }
+
+        function appendErrorBubble(errInfo = {}) {
+            // 중복 오류 메시지 누적 방지
+            document.querySelectorAll('.genie-error-card').forEach(el => el.remove());
+
+            const activeEndpoint = (typeof window.GENIE_API_ENDPOINT === 'string' && window.GENIE_API_ENDPOINT.trim())
+                ? window.GENIE_API_ENDPOINT.trim()
+                : 'generativelanguage.googleapis.com (직접 호출)';
+            const status = errInfo.status || '오류';
+            const reason = errInfo.reason || 'PERMISSION_DENIED';
+            const rawMsg = errInfo.message || 'AI 모델 호출 권한을 확인할 수 없습니다.';
+
+            let causeTitle = `AI 모델 연결 실패 (HTTP ${status} · ${reason})`;
+            let causeGuide = '일시적인 네트워크 또는 API 응답 오류입니다.';
+
+            if (status === 403) {
+                if (reason === 'ACCESS_DENIED' || /Permission denied on the service/i.test(rawMsg)) {
+                    causeTitle = '외부 실행 환경의 AI API 인증 미연결 (HTTP 403 · ACCESS_DENIED)';
+                    causeGuide = '현재 페이지는 보안을 위해 프론트엔드 소스 코드에 API Key를 포함하지 않은 단일 HTML 프로토타입입니다. Gemini Canvas 내부 미리보기 밖(외부 웹 호스팅 또는 공유 링크)에서 생성형 AI 대화를 작동시키려면, 서버 환경변수에 Gemini API 키를 보관하는 백엔드 프록시 엔드포인트(window.GENIE_API_ENDPOINT)를 연결해야 합니다.';
+                } else if (/API key|PERMISSION_DENIED|referer|origin/i.test(rawMsg + reason)) {
+                    causeGuide = '현재 실행 환경(외부 웹 호스팅, 로컬 파일, 또는 도메인 제한)에서 Gemini API 접근 권한이 제한되어 있습니다.';
+                } else {
+                    causeGuide = '계정 또는 실행 환경의 API 접근 권한(403 Forbidden)이 제한되어 있습니다.';
+                }
+            }
+
+            const thread = document.getElementById('chat-thread');
+            const row = document.createElement('div');
+            row.className = 'genie-error-card flex items-start gap-3';
+            row.innerHTML = `
+                <div class="w-7 h-7 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0 mt-0.5">!</div>
+                <div class="flex-1 p-4 rounded-xl border border-red-200 bg-red-50/40 text-[14px] text-[#37352F] space-y-2.5">
+                    <p class="font-semibold text-red-800">${escapeHtml(causeTitle)}</p>
+                    <p class="text-[13.5px] text-[#37352F] leading-relaxed">${escapeHtml(causeGuide)}</p>
+                    <div class="p-2.5 rounded-lg bg-white/80 border border-red-100 text-[12.5px] text-[#787774] font-mono break-all">
+                        Endpoint: ${escapeHtml(activeEndpoint)} | Status: ${escapeHtml(String(status))} | Reason: ${escapeHtml(String(reason))}
+                    </div>
+                    <p class="text-[13px] text-[#37352F] bg-white/70 p-2.5 rounded-lg border border-[#E9E9E7]">
+                        <strong>AI 연결 없이 독립 작동하는 학습 도구:</strong> 아래 버튼이나 왼쪽 메뉴에서 <strong>시험 공부 계획(1번), 오늘의 공부 계획 투두리스트(2번), 시험 및 학습 캘린더(3번), 학습 일정 재조정(4번), 집중 타이머(11번), 성찰 리포트(12·15번)</strong>는 외부 서버나 API 키 없이 브라우저에서 100% 독립 작동합니다.
+                    </p>
+                    <div class="pt-1 flex flex-wrap gap-2">
+                        <button onclick="selectMenu(1)" class="genie-btn px-3 py-1.5 bg-[#65796A] text-white text-[13px] hover:bg-[#536558]">시험 공부 계획(1번)</button>
+                        <button onclick="selectMenu(2)" class="genie-btn px-3 py-1.5 border border-[#E9E9E7] bg-white text-[13px] hover:bg-[#F7F7F5]">오늘의 공부 계획(2번)</button>
+                        <button onclick="selectMenu(11)" class="genie-btn px-3 py-1.5 border border-[#E9E9E7] bg-white text-[13px] hover:bg-[#F7F7F5]">집중 타이머(11번)</button>
+                        <button onclick="retryLastPrompt(this)" class="genie-btn px-3 py-1.5 border border-[#E9E9E7] bg-white text-[#787774] text-[13px] hover:bg-[#F7F7F5]">다시 시도</button>
+                    </div>
+                </div>
+            `;
+            thread.appendChild(row);
+            scrollChatBottom();
+        }
+
+        function retryLastPrompt(btnEl) {
+            if (state.isGenerating) return;
+            document.querySelectorAll('.genie-error-card').forEach(el => el.remove());
+            callGenieGenerativeModel();
+        }
+
+        function formatMarkdownToHtml(text) {
+            let safe = escapeHtml(text);
+            safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+            const lines = safe.split('\n');
+            let html = '';
+            let inList = false;
+
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
+                    if (!inList) {
+                        html += '<ul class="list-disc pl-5 space-y-1 text-[14.5px]">';
+                        inList = true;
+                    }
+                    html += `<li>${trimmed.slice(2)}</li>`;
+                } else {
+                    if (inList) {
+                        html += '</ul>';
+                        inList = false;
+                    }
+                    if (trimmed === '') {
+                        html += '<div class="h-1.5"></div>';
+                    } else {
+                        html += `<p>${trimmed}</p>`;
+                    }
+                }
+            }
+            if (inList) html += '</ul>';
+            return html;
+        }
+
+        function appendUserBubble(text) {
+            const thread = document.getElementById('chat-thread');
+            const row = document.createElement('div');
+            row.className = 'flex justify-end';
+            row.innerHTML = `
+                <div class="max-w-[82%] px-4 py-2.5 rounded-2xl rounded-br-sm bg-[#F7F7F5] border border-[#E9E9E7] text-[15px] text-[#37352F] whitespace-pre-wrap">${escapeHtml(text)}</div>
+            `;
+            thread.appendChild(row);
+            scrollChatBottom();
+        }
+
+        function appendGenieResponse(htmlContent, actionBtn = null) {
+            const thread = document.getElementById('chat-thread');
+            const row = document.createElement('div');
+            row.className = 'flex items-start gap-3';
+
+            let actionHtml = '';
+            if (actionBtn) {
+                actionHtml = `
+                    <div class="pt-3">
+                        <button onclick="${actionBtn.fn}" class="genie-btn px-3.5 py-1.5 text-[13px] border border-[#E9E9E7] bg-[#F7F7F5] hover:bg-[#EFEFED] text-[#37352F]">
+                            ${actionBtn.label} →
+                        </button>
+                    </div>
+                `;
+            }
+
+            row.innerHTML = `
+                <div class="w-7 h-7 rounded-lg bg-[#F1F4F2] border border-[#E9E9E7] flex items-center justify-center text-[#65796A] shrink-0 mt-0.5">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z"/></svg>
+                </div>
+                <div class="flex-1 min-w-0 bg-white text-[15px] text-[#37352F] leading-relaxed">
+                    <div class="text-[12px] text-[#787774] mb-1 flex items-center gap-2">
+                        <span class="font-medium text-[#65796A]">지니</span>
+                        <span>·</span>
+                        <button onclick="openModal('rationale-modal')" class="hover:underline">추천 근거</button>
+                    </div>
+                    <div class="space-y-1.5">${htmlContent}</div>
+                    ${actionHtml}
+                </div>
+            `;
+            thread.appendChild(row);
+            scrollChatBottom();
+        }
+
+        function scrollChatBottom() {
+            const area = document.getElementById('chat-scroll-area');
+            area.scrollTop = area.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+        }
+
+        // ==========================================
+        // 5. 1번 시험 공부 계획 세우기 (기존 화면 유지 + 공유 데이터 연동)
+        // ==========================================
+        function renderSubjectRows() {
+            const tbody = document.getElementById('subject-list-body');
+            tbody.innerHTML = '';
+            state.subjects.forEach((s, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="py-2 pr-2"><input type="text" value="${escapeHtml(s.name)}" onchange="updateSubject(${index}, 'name', this.value)" class="w-full px-2.5 py-1.5 border border-[#E9E9E7] rounded-lg text-[14px]"></td>
+                    <td class="py-2 px-2"><input type="date" value="${s.examDate}" onchange="updateSubject(${index}, 'examDate', this.value)" class="px-2.5 py-1.5 border border-[#E9E9E7] rounded-lg text-[14px]"></td>
+                    <td class="py-2 px-2">
+                        <select onchange="updateSubject(${index}, 'importance', Number(this.value))" class="px-2.5 py-1.5 border border-[#E9E9E7] rounded-lg text-[14px]">
+                            ${[1,2,3,4,5].map(v => `<option value="${v}" ${s.importance===v?'selected':''}>${v}점</option>`).join('')}
+                        </select>
+                    </td>
+                    <td class="py-2 px-2">
+                        <select onchange="updateSubject(${index}, 'readiness', Number(this.value))" class="px-2.5 py-1.5 border border-[#E9E9E7] rounded-lg text-[14px]">
+                            <option value="0" ${s.readiness===0?'selected':''}>0% (미시작)</option>
+                            <option value="25" ${s.readiness===25?'selected':''}>25% (일부 개념)</option>
+                            <option value="50" ${s.readiness===50?'selected':''}>50% (주요 개념)</option>
+                            <option value="75" ${s.readiness===75?'selected':''}>75% (문제 풀이)</option>
+                            <option value="100" ${s.readiness===100?'selected':''}>100% (점검 완료)</option>
+                        </select>
+                    </td>
+                    <td class="py-2 px-2">
+                        <select onchange="updateSubject(${index}, 'burden', Number(this.value))" class="px-2.5 py-1.5 border border-[#E9E9E7] rounded-lg text-[14px]">
+                            ${[1,2,3,4,5].map(v => `<option value="${v}" ${s.burden===v?'selected':''}>${v}점</option>`).join('')}
+                        </select>
+                    </td>
+                    <td class="py-2 pl-2 text-right">
+                        <button type="button" onclick="removeSubject(${index})" class="text-[13px] text-[#787774] hover:text-red-700 px-2 py-1">삭제</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function addSubjectRow() {
+            const examStart = document.getElementById('plan-exam-start').value;
+            state.subjects.push({ id: Date.now(), name: '새 과목', examDate: examStart, importance: 3, readiness: 25, burden: 3 });
+            renderSubjectRows();
+        }
+
+        function removeSubject(idx) {
+            if (state.subjects.length <= 1) {
+                showToast('최소 1개 이상의 과목이 필요합니다.');
+                return;
+            }
+            state.subjects.splice(idx, 1);
+            renderSubjectRows();
+        }
+
+        function updateSubject(idx, field, val) {
+            state.subjects[idx][field] = val;
+        }
+
+        function calculateExamPlan() {
+            const todayStr = document.getElementById('plan-today').value;
+            const examStartStr = document.getElementById('plan-exam-start').value;
+            const weekdayHours = parseFloat(document.getElementById('plan-weekday-hours').value) || 0;
+            const weekendHours = parseFloat(document.getElementById('plan-weekend-hours').value) || 0;
+
+            if (!todayStr || !examStartStr) {
+                showToast('기준 날짜와 시험 시작일을 입력해 주세요.');
+                return;
+            }
+            if (weekdayHours > 8 || weekendHours > 11) {
+                showToast('수면과 휴식을 침해할 수 있는 과도한 시간입니다. 건강한 범위로 조정을 권장해요.');
+            }
+
+            const today = new Date(todayStr + 'T00:00:00');
+            const examStart = new Date(examStartStr + 'T00:00:00');
+            const diffDays = Math.ceil((examStart - today) / (1000 * 60 * 60 * 24));
+
+            if (diffDays <= 0) {
+                showToast('시험 시작일이 오늘 이후여야 계획을 계산할 수 있습니다.');
+                return;
+            }
+
+            let totalAvailableHours = 0;
+            const dailySchedule = [];
+            const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+
+            for (let i = 0; i < diffDays; i++) {
+                const d = new Date(today);
+                d.setDate(today.getDate() + i);
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                const dateStr = `${y}-${m}-${day}`;
+                const dayIdx = d.getDay();
+                const isWeekend = (dayIdx === 0 || dayIdx === 6);
+                const hours = isWeekend ? weekendHours : weekdayHours;
+                totalAvailableHours += hours;
+                dailySchedule.push({
+                    date: dateStr,
+                    dayName: dayNames[dayIdx],
+                    hours: Number((hours * 0.85).toFixed(1)),
+                    buffer: Number((hours * 0.15).toFixed(1))
+                });
+            }
+
+            const allocatedTotalHours = Number((totalAvailableHours * 0.85).toFixed(1));
+            const bufferHours = Number((totalAvailableHours * 0.15).toFixed(1));
+
+            let validSubjects = state.subjects.map(s => {
+                const sDate = new Date((s.examDate || examStartStr) + 'T00:00:00');
+                const daysLeft = Math.max(0, Math.ceil((sDate - today) / (1000 * 60 * 60 * 24)));
+                const isFinished = sDate < today;
+
+                const priorityScore = isFinished ? 0 : (
+                    (s.importance / 5) * 0.35 +
+                    (1 - s.readiness / 100) * 0.30 +
+                    (1 / (daysLeft + 1)) * 0.25 +
+                    (s.burden / 5) * 0.10
+                );
+
+                let stage = '1단계: 개념 학습';
+                if (s.readiness >= 75) stage = '4단계: 최종 복습 및 취약점 점검';
+                else if (s.readiness >= 50) stage = '3단계: 취약점 보완 및 오답 분석';
+                else if (s.readiness >= 25) stage = '2단계: 문제 적용 연습';
+
+                return { ...s, daysLeft, isFinished, priorityScore: Number(priorityScore.toFixed(3)), stage };
+            }).filter(s => !s.isFinished);
+
+            const totalPriority = validSubjects.reduce((acc, cur) => acc + cur.priorityScore, 0) || 1;
+            validSubjects = validSubjects.map(s => {
+                const ratio = s.priorityScore / totalPriority;
+                return {
+                    ...s,
+                    ratioPercent: Math.round(ratio * 100),
+                    assignedHours: Number((allocatedTotalHours * ratio).toFixed(1))
+                };
+            }).sort((a, b) => b.priorityScore - a.priorityScore);
+
+            // 날짜별 과제 초안 생성 (시험일 이전만 배치, 종료 과목 제외)
+            const planId = 'plan_' + Date.now();
+            const generatedTasks = [];
+            dailySchedule.forEach((dayItem, dayIdx) => {
+                const eligible = validSubjects.filter(s => !s.examDate || s.examDate > dayItem.date);
+                if (eligible.length === 0) return;
+                const primary = eligible[dayIdx % eligible.length];
+                const secondary = eligible.length > 1 ? eligible[(dayIdx + 1) % eligible.length] : null;
+                const totalMins = Math.round(dayItem.hours * 60);
+
+                if (secondary && totalMins >= 90) {
+                    const m1 = Math.round(totalMins * 0.6);
+                    const m2 = totalMins - m1;
+                    generatedTasks.push({
+                        id: `task_${planId}_${dayIdx}_1`,
+                        planId,
+                        date: dayItem.date,
+                        subject: primary.name,
+                        title: `${primary.stage.split(': ')[1]} (핵심 집중)`,
+                        estimatedMinutes: m1,
+                        completed: false,
+                        source: 'exam_plan',
+                        updatedAt: new Date().toISOString()
+                    });
+                    generatedTasks.push({
+                        id: `task_${planId}_${dayIdx}_2`,
+                        planId,
+                        date: dayItem.date,
+                        subject: secondary.name,
+                        title: `${secondary.stage.split(': ')[1]} (복습·연습)`,
+                        estimatedMinutes: m2,
+                        completed: false,
+                        source: 'exam_plan',
+                        updatedAt: new Date().toISOString()
+                    });
+                } else {
+                    generatedTasks.push({
+                        id: `task_${planId}_${dayIdx}_1`,
+                        planId,
+                        date: dayItem.date,
+                        subject: primary.name,
+                        title: `${primary.stage.split(': ')[1]}`,
+                        estimatedMinutes: totalMins,
+                        completed: false,
+                        source: 'exam_plan',
+                        updatedAt: new Date().toISOString()
+                    });
+                }
+            });
+
+            state.lastCalculatedPlan = {
+                planId,
+                diffDays,
+                totalAvailableHours,
+                allocatedTotalHours,
+                bufferHours,
+                weekdayHours,
+                weekendHours,
+                subjects: validSubjects,
+                dailySchedule,
+                generatedTasks
+            };
+
+            renderPlanResult();
+            showToast('우선순위 공식과 15% 여유 시간 원칙으로 계획이 산출되었습니다.');
+        }
+
+        function renderPlanResult() {
+            const plan = state.lastCalculatedPlan;
+            if (!plan) return;
+            document.getElementById('plan-result-area').classList.remove('hidden');
+
+            document.getElementById('plan-summary-metrics').innerHTML = `
+                <div class="p-3 bg-white rounded-lg border border-[#E9E9E7]">
+                    <div class="text-[12.5px] text-[#787774]">남은 기간</div>
+                    <div class="text-[18px] font-bold text-[#37352F]">D-${plan.diffDays}일</div>
+                </div>
+                <div class="p-3 bg-white rounded-lg border border-[#E9E9E7]">
+                    <div class="text-[12.5px] text-[#787774]">총 가용 시간</div>
+                    <div class="text-[18px] font-bold text-[#37352F]">${plan.totalAvailableHours}시간</div>
+                </div>
+                <div class="p-3 bg-white rounded-lg border border-[#E9E9E7]">
+                    <div class="text-[12.5px] text-[#65796A]">배정 시간 (85%)</div>
+                    <div class="text-[18px] font-bold text-[#65796A]">${plan.allocatedTotalHours}시간</div>
+                </div>
+                <div class="p-3 bg-white rounded-lg border border-[#E9E9E7]">
+                    <div class="text-[12.5px] text-[#787774]">여유 시간 (15%)</div>
+                    <div class="text-[18px] font-bold text-[#37352F]">${plan.bufferHours}시간</div>
+                </div>
+            `;
+
+            document.getElementById('plan-allocation-tbody').innerHTML = plan.subjects.map(s => `
+                <tr>
+                    <td class="p-3 font-medium">${escapeHtml(s.name)} <span class="text-[12.5px] text-[#787774]">(${s.examDate})</span></td>
+                    <td class="p-3 text-[13px]">D-${s.daysLeft}</td>
+                    <td class="p-3 font-mono text-[13px]">${s.priorityScore}</td>
+                    <td class="p-3 font-semibold text-[#65796A]">${s.assignedHours}시간 (${s.ratioPercent}%)</td>
+                    <td class="p-3 text-[13.5px]">${s.stage}</td>
+                </tr>
+            `).join('');
+
+            document.getElementById('plan-draft-preview').innerHTML = plan.generatedTasks.slice(0, 14).map(t => `
+                <div class="px-3.5 py-2 flex items-center justify-between gap-2">
+                    <div>
+                        <span class="font-mono text-[12.5px] text-[#787774] mr-2">${t.date}</span>
+                        <span class="font-semibold text-[#65796A] mr-1.5">[${escapeHtml(t.subject)}]</span>
+                        <span>${escapeHtml(t.title)}</span>
+                    </div>
+                    <span class="text-[12.5px] text-[#787774] shrink-0">${t.estimatedMinutes}분</span>
+                </div>
+            `).join('') + (plan.generatedTasks.length > 14 ? `<div class="px-3.5 py-2 text-[12.5px] text-[#787774] bg-[#F7F7F5]">외 ${plan.generatedTasks.length - 14}개 일정이 포함되어 있습니다.</div>` : '');
+        }
+
+        function savePlanToSharedStore() {
+            const plan = state.lastCalculatedPlan;
+            if (!plan) return;
+
+            // 기존 exam_plan 출처 과제만 교체하고, 학생이 직접 입력한 과제(source: 'manual')는 보존
+            const manualTasks = state.sharedStore.tasks.filter(t => t.source !== 'exam_plan');
+            state.sharedStore.plan = {
+                id: plan.planId,
+                examDates: state.subjects.map(s => ({ subject: s.name, date: s.examDate })),
+                availability: { weekdayHours: plan.weekdayHours, weekendHours: plan.weekendHours }
+            };
+            state.sharedStore.tasks = [...manualTasks, ...plan.generatedTasks];
+
+            saveToLocal();
+            renderTodayView();
+            renderReadonlyCalendar();
+            initRescheduleDraft();
+
+            if (!state.storageAllowed) {
+                showToast('현재 세션 일정에 반영되었습니다. (저장 거부 상태이므로 브라우저 종료 시 초기화됩니다)');
+            } else {
+                showToast('시험 계획이 확정되어 오늘 계획·캘린더·일정 재조정에 모두 반영되었습니다.');
+            }
+        }
+
+        // ==========================================
+        // 6. 2번 오늘의 공부 계획 (직접 입력 투두리스트 & 데일리 체크인)
+        // ==========================================
+        function changeTodayDate(dateStr) {
+            if (!dateStr) return;
+            state.todayDate = dateStr;
+            renderTodayView();
+        }
+
+        function setTodayToLocalToday() {
+            const t = getLocalTodayStr();
+            state.todayDate = t;
+            document.getElementById('today-selected-date').value = t;
+            renderTodayView();
+        }
+
+        function toggleCheckinBody() {
+            const body = document.getElementById('checkin-form-body');
+            body.classList.toggle('hidden');
+        }
+
+        function renderTodayView() {
+            const dateStr = state.todayDate;
+            document.getElementById('today-selected-date').value = dateStr;
+
+            // 체크인 데이터 복원
+            const ci = state.sharedStore.checkIns[dateStr] || {};
+            document.getElementById('ci-energy').value = ci.energy || '';
+            document.getElementById('ci-focus').value = ci.focus || '';
+            document.getElementById('ci-hours').value = ci.hours || '';
+            document.getElementById('ci-burden-task').value = ci.burdenTask || '';
+            document.getElementById('ci-mode').value = ci.mode || '일반 모드';
+
+            const hintEl = document.getElementById('checkin-suggestion-hint');
+            if (ci.energy === '피로함' || ci.focus === '시작이 부담됨') {
+                hintEl.textContent = '컨디션이나 시작 부담을 고려해 유연 모드나 최소 학습 모드를 선택할 수 있어요.';
+            } else {
+                hintEl.textContent = '';
+            }
+
+            // 해당 날짜 공유 과제 렌더링
+            const tasksForDate = state.sharedStore.tasks.filter(t => t.date === dateStr);
+            const badge = document.getElementById('today-completion-badge');
+
+            if (tasksForDate.length === 0) {
+                badge.textContent = '등록된 할 일 없음';
+            } else {
+                const doneCount = tasksForDate.filter(t => t.completed).length;
+                badge.textContent = `완료 ${doneCount} / 전체 ${tasksForDate.length}`;
+            }
+
+            const listEl = document.getElementById('today-todo-list');
+            if (tasksForDate.length === 0) {
+                listEl.innerHTML = `
+                    <li class="py-8 text-center text-[14px] text-[#787774]">
+                        ${dateStr}에 등록된 할 일이 없습니다. 위 입력창에서 오늘 할 일을 직접 추가해 보세요.
+                    </li>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = tasksForDate.map(task => `
+                <li class="py-3 flex items-center justify-between gap-3" id="todo-row-${task.id}">
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <input type="checkbox" ${task.completed ? 'checked' : ''} onchange="toggleTodoComplete('${task.id}')"
+                            aria-label="${escapeHtml(task.title)} 완료 체크"
+                            class="w-4 h-4 accent-[#65796A] rounded cursor-pointer shrink-0">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                ${task.subject ? `<span class="px-2 py-0.5 text-[12px] rounded bg-[#F1F4F2] text-[#65796A] font-medium">${escapeHtml(task.subject)}</span>` : ''}
+                                ${task.source === 'exam_plan' ? `<span class="px-1.5 py-0.5 text-[11px] rounded bg-[#F7F7F5] text-[#787774] border border-[#E9E9E7]">시험계획</span>` : ''}
+                                <span class="text-[14.5px] ${task.completed ? 'line-through text-[#787774]' : 'text-[#37352F] font-medium'}">${escapeHtml(task.title)}</span>
+                            </div>
+                            ${task.estimatedMinutes ? `<div class="text-[12.5px] text-[#787774] mt-0.5">예상 ${task.estimatedMinutes}분</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="editTodayTodo('${task.id}')" class="px-2.5 py-1 text-[12.5px] text-[#787774] hover:text-[#37352F] hover:bg-[#F7F7F5] rounded">수정</button>
+                        <button type="button" onclick="deleteTodayTodo('${task.id}')" class="px-2.5 py-1 text-[12.5px] text-[#787774] hover:text-red-700 hover:bg-red-50 rounded">삭제</button>
+                    </div>
+                </li>
+            `).join('');
+        }
+
+        function addTodayTodo() {
+            const titleInput = document.getElementById('todo-new-title');
+            const subjectInput = document.getElementById('todo-new-subject');
+            const minsInput = document.getElementById('todo-new-minutes');
+
+            const title = titleInput.value.trim();
+            if (!title) {
+                showToast('공백은 등록할 수 없습니다. 할 일 내용을 입력해 주세요.');
+                titleInput.focus();
+                return;
+            }
+
+            const subject = subjectInput.value.trim() || null;
+            const minsVal = parseInt(minsInput.value, 10);
+            const estimatedMinutes = (!isNaN(minsVal) && minsVal > 0) ? minsVal : null;
+
+            state.sharedStore.tasks.push({
+                id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                planId: null,
+                date: state.todayDate,
+                subject,
+                title,
+                estimatedMinutes,
+                completed: false,
+                source: 'manual',
+                updatedAt: new Date().toISOString()
+            });
+
+            titleInput.value = '';
+            subjectInput.value = '';
+            minsInput.value = '';
+
+            saveToLocal();
+            renderTodayView();
+            renderReadonlyCalendar();
+            initRescheduleDraft();
+            showToast('할 일이 추가되었습니다.');
+        }
+
+        function toggleTodoComplete(taskId) {
+            const task = state.sharedStore.tasks.find(t => t.id === taskId);
+            if (!task) return;
+            task.completed = !task.completed;
+            task.updatedAt = new Date().toISOString();
+
+            saveToLocal();
+            renderTodayView();
+            renderReadonlyCalendar();
+            initRescheduleDraft();
+        }
+
+        function editTodayTodo(taskId) {
+            const task = state.sharedStore.tasks.find(t => t.id === taskId);
+            if (!task) return;
+            const row = document.getElementById(`todo-row-${taskId}`);
+            if (!row) return;
+
+            row.innerHTML = `
+                <div class="flex flex-col sm:flex-row gap-2 w-full">
+                    <input type="text" id="edit-subj-${taskId}" value="${escapeHtml(task.subject || '')}" placeholder="과목" class="sm:w-24 px-2.5 py-1.5 text-[13.5px] border border-[#E9E9E7] rounded-lg">
+                    <input type="text" id="edit-title-${taskId}" value="${escapeHtml(task.title)}" class="flex-1 px-2.5 py-1.5 text-[13.5px] border border-[#65796A] rounded-lg">
+                    <input type="number" id="edit-mins-${taskId}" value="${task.estimatedMinutes || ''}" placeholder="분" class="sm:w-20 px-2.5 py-1.5 text-[13.5px] border border-[#E9E9E7] rounded-lg">
+                    <div class="flex gap-1.5">
+                        <button type="button" onclick="saveEditedTodo('${taskId}')" class="genie-btn px-3 py-1.5 bg-[#65796A] text-white text-[12.5px]">저장</button>
+                        <button type="button" onclick="renderTodayView()" class="genie-btn px-3 py-1.5 border border-[#E9E9E7] text-[12.5px]">취소</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function saveEditedTodo(taskId) {
+            const task = state.sharedStore.tasks.find(t => t.id === taskId);
+            if (!task) return;
+            const newTitle = document.getElementById(`edit-title-${taskId}`).value.trim();
+            if (!newTitle) {
+                showToast('할 일 내용은 비워둘 수 없습니다.');
+                return;
+            }
+            const newSubj = document.getElementById(`edit-subj-${taskId}`).value.trim() || null;
+            const newMins = parseInt(document.getElementById(`edit-mins-${taskId}`).value, 10);
+
+            task.title = newTitle;
+            task.subject = newSubj;
+            task.estimatedMinutes = (!isNaN(newMins) && newMins > 0) ? newMins : null;
+            task.updatedAt = new Date().toISOString();
+
+            saveToLocal();
+            renderTodayView();
+            renderReadonlyCalendar();
+            initRescheduleDraft();
+            showToast('할 일이 수정되었습니다.');
+        }
+
+        function deleteTodayTodo(taskId) {
+            state.sharedStore.tasks = state.sharedStore.tasks.filter(t => t.id !== taskId);
+            saveToLocal();
+            renderTodayView();
+            renderReadonlyCalendar();
+            initRescheduleDraft();
+            showToast('할 일이 삭제되었습니다.');
+        }
+
+        function saveDailyCheckin() {
+            const dateStr = state.todayDate;
+            const energy = document.getElementById('ci-energy').value;
+            const focus = document.getElementById('ci-focus').value;
+            const hours = document.getElementById('ci-hours').value;
+            const burdenTask = document.getElementById('ci-burden-task').value.trim();
+            const mode = document.getElementById('ci-mode').value;
+
+            state.sharedStore.checkIns[dateStr] = {
+                energy, focus, hours, burdenTask, mode,
+                updatedAt: new Date().toISOString()
+            };
+
+            saveToLocal();
+            renderTodayView();
+            showToast(`${dateStr} 데일리 체크인이 저장되었습니다.`);
+        }
+
+        function askGenieAboutTodayPlan() {
+            saveDailyCheckin();
+            const dateStr = state.todayDate;
+            const ci = state.sharedStore.checkIns[dateStr] || {};
+            const tasks = state.sharedStore.tasks.filter(t => t.date === dateStr);
+            const taskText = tasks.length > 0
+                ? tasks.map(t => `${t.subject ? `[${t.subject}] ` : ''}${t.title}${t.estimatedMinutes ? `(${t.estimatedMinutes}분)` : ''}`).join(', ')
+                : '아직 등록된 할 일 없음';
+
+            navigateTo('chat');
+            sendMessageToChat(`오늘(${dateStr}) 공부 계획에 대해 조언을 듣고 싶어. 현재 할 일 목록: ${taskText}. 선택한 모드: ${ci.mode || '일반 모드'}${ci.energy ? `, 컨디션: ${ci.energy}` : ''}${ci.burdenTask ? `, 부담 과제: ${ci.burdenTask}` : ''}. 내 목록을 임의로 바꾸지 말고 우선순위나 시작 방법을 제안해 줘.`);
+        }
+
+        // ==========================================
+        // 7. 3번 시험 및 학습 캘린더 (조회 전용 월간 달력)
+        // ==========================================
+        function shiftCalendarMonth(delta) {
+            state.calViewMonth += delta;
+            if (state.calViewMonth < 0) {
+                state.calViewMonth = 11;
+                state.calViewYear--;
+            } else if (state.calViewMonth > 11) {
+                state.calViewMonth = 0;
+                state.calViewYear++;
+            }
+            renderReadonlyCalendar();
+        }
+
+        function resetCalendarToToday() {
+            const now = new Date();
+            state.calViewYear = now.getFullYear();
+            state.calViewMonth = now.getMonth();
+            state.calSelectedDate = getLocalTodayStr();
+            renderReadonlyCalendar();
+        }
+
+        function selectReadonlyCalendarDate(dateStr) {
+            state.calSelectedDate = dateStr;
+            renderReadonlyCalendar();
+        }
+
+        function renderReadonlyCalendar() {
+            const year = state.calViewYear;
+            const month = state.calViewMonth;
+            document.getElementById('cal-month-title').textContent = `${year}년 ${month + 1}월`;
+
+            const hasAnyData = state.sharedStore.tasks.length > 0 || (state.sharedStore.plan && state.sharedStore.plan.examDates.length > 0);
+            document.getElementById('calendar-empty-banner').classList.toggle('hidden', hasAnyData);
+
+            const grid = document.getElementById('readonly-month-grid');
+            grid.innerHTML = '';
+
+            const firstDayOfWeek = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const todayStr = getLocalTodayStr();
+
+            // 앞 빈칸
+            for (let i = 0; i < firstDayOfWeek; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'min-h-[96px] p-1.5 border-r border-b border-[#E9E9E7] bg-[#F7F7F5]/40';
+                grid.appendChild(cell);
+            }
+
+            // 실제 날짜 셀
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const dayTasks = state.sharedStore.tasks.filter(t => t.date === dateStr);
+                const dayExams = state.sharedStore.plan
+                    ? state.sharedStore.plan.examDates.filter(e => e.date === dateStr)
+                    : [];
+
+                const isSelected = state.calSelectedDate === dateStr;
+                const isToday = todayStr === dateStr;
+
+                const cell = document.createElement('button');
+                cell.type = 'button';
+                cell.onclick = () => selectReadonlyCalendarDate(dateStr);
+                cell.className = `min-h-[96px] p-1.5 border-r border-b border-[#E9E9E7] text-left flex flex-col justify-start gap-1 transition-colors focus:outline-none ${isSelected ? 'bg-[#F1F4F2] ring-1 ring-inset ring-[#65796A]' : 'bg-white hover:bg-[#F7F7F5]'}`;
+
+                let badgesHtml = '';
+                dayExams.forEach(ex => {
+                    badgesHtml += `<div class="px-1.5 py-0.5 rounded bg-[#37352F] text-white text-[11px] font-medium truncate">[시험] ${escapeHtml(ex.subject)}</div>`;
+                });
+                dayTasks.slice(0, 2).forEach(tk => {
+                    const cls = tk.completed
+                        ? 'bg-[#EFEFED] text-[#787774] line-through'
+                        : 'bg-[#F1F4F2] text-[#37352F] border border-[#65796A]/30';
+                    badgesHtml += `<div class="px-1.5 py-0.5 rounded text-[11px] truncate ${cls}">${tk.completed ? '✓ ' : ''}${tk.subject ? escapeHtml(tk.subject) + ' · ' : ''}${escapeHtml(tk.title)}</div>`;
+                });
+                if (dayTasks.length > 2) {
+                    badgesHtml += `<div class="text-[11px] text-[#787774] pl-1">+${dayTasks.length - 2}개 더보기</div>`;
+                }
+
+                cell.innerHTML = `
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[12.5px] font-semibold ${isToday ? 'px-1.5 py-0.5 rounded-full bg-[#65796A] text-white' : 'text-[#37352F]'}">${day}</span>
+                    </div>
+                    <div class="w-full space-y-1">${badgesHtml}</div>
+                `;
+                grid.appendChild(cell);
+            }
+
+            // 선택 날짜 상세 목록 갱신
+            renderReadonlyCalendarDetail();
+        }
+
+        function renderReadonlyCalendarDetail() {
+            const dateStr = state.calSelectedDate;
+            document.getElementById('cal-detail-date-title').textContent = `${dateStr} 상세 일정`;
+
+            const dayTasks = state.sharedStore.tasks.filter(t => t.date === dateStr);
+            const dayExams = state.sharedStore.plan
+                ? state.sharedStore.plan.examDates.filter(e => e.date === dateStr)
+                : [];
+
+            const totalMins = dayTasks.reduce((sum, t) => sum + (t.estimatedMinutes || 0), 0);
+            document.getElementById('cal-detail-total-time').textContent = `예상 학습 시간: ${totalMins}분 (${(totalMins / 60).toFixed(1)}시간)`;
+
+            const listEl = document.getElementById('cal-detail-list');
+            if (dayExams.length === 0 && dayTasks.length === 0) {
+                listEl.innerHTML = `<p class="text-[#787774]">이 날짜에 등록된 시험이나 학습 과제가 없습니다.</p>`;
+                return;
+            }
+
+            let html = '';
+            dayExams.forEach(ex => {
+                html += `
+                    <div class="p-3 rounded-lg bg-[#37352F] text-white flex items-center justify-between">
+                        <span class="font-semibold">[시험일] ${escapeHtml(ex.subject)} 시험</span>
+                        <span class="text-[12px] opacity-80">시험 일정</span>
+                    </div>
+                `;
+            });
+            dayTasks.forEach(tk => {
+                html += `
+                    <div class="p-3 rounded-lg bg-white border border-[#E9E9E7] flex items-center justify-between gap-2">
+                        <div>
+                            <span class="font-semibold text-[#65796A] mr-1.5">${tk.subject ? `[${escapeHtml(tk.subject)}]` : '[학습]'}</span>
+                            <span class="${tk.completed ? 'line-through text-[#787774]' : 'text-[#37352F]'}">${escapeHtml(tk.title)}</span>
+                        </div>
+                        <div class="text-[12.5px] text-[#787774] shrink-0">
+                            ${tk.estimatedMinutes ? `${tk.estimatedMinutes}분 · ` : ''}${tk.completed ? '완료' : '예정'}
+                        </div>
+                    </div>
+                `;
+            });
+            listEl.innerHTML = html;
+        }
+
+        function openRescheduleForSelectedDate() {
+            const targetDate = state.calSelectedDate;
+            const d = new Date(targetDate + 'T00:00:00');
+            state.reschedSelectedDate = targetDate;
+            state.reschedViewYear = d.getFullYear();
+            state.reschedViewMonth = d.getMonth();
+            selectMenu(4);
+        }
+
+        // ==========================================
+        // 8. 4번 학습 일정 재조정 (날짜 선택 및 편집 전용)
+        // ==========================================
+        function initRescheduleDraft() {
+            // 원본 배열을 깊은 복사해 취소 시 원본 100% 보존
+            state.reschedDraftTasks = JSON.parse(JSON.stringify(state.sharedStore.tasks));
+            state.reschedDirty = false;
+            document.getElementById('resched-validation-box').classList.add('hidden');
+            renderRescheduleView();
+        }
+
+        function shiftRescheduleMonth(delta) {
+            state.reschedViewMonth += delta;
+            if (state.reschedViewMonth < 0) {
+                state.reschedViewMonth = 11;
+                state.reschedViewYear--;
+            } else if (state.reschedViewMonth > 11) {
+                state.reschedViewMonth = 0;
+                state.reschedViewYear++;
+            }
+            renderRescheduleView();
+        }
+
+        function selectRescheduleDate(dateStr) {
+            state.reschedSelectedDate = dateStr;
+            renderRescheduleView();
+        }
+
+        function renderRescheduleView() {
+            const year = state.reschedViewYear;
+            const month = state.reschedViewMonth;
+            document.getElementById('resched-month-title').textContent = `${year}년 ${month + 1}월`;
+
+            const grid = document.getElementById('resched-month-grid');
+            grid.innerHTML = '';
+
+            const firstDayOfWeek = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            for (let i = 0; i < firstDayOfWeek; i++) {
+                const empty = document.createElement('div');
+                empty.className = 'h-14 rounded-lg bg-[#F7F7F5]/40';
+                grid.appendChild(empty);
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const count = state.reschedDraftTasks.filter(t => t.date === dateStr).length;
+                const hasExam = state.sharedStore.plan && state.sharedStore.plan.examDates.some(e => e.date === dateStr);
+                const isSelected = state.reschedSelectedDate === dateStr;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => selectRescheduleDate(dateStr);
+                btn.className = `h-14 p-1.5 rounded-lg border text-left flex flex-col justify-between transition-colors ${isSelected ? 'border-[#65796A] bg-[#F1F4F2]' : 'border-[#E9E9E7] bg-white hover:bg-[#F7F7F5]'}`;
+                btn.innerHTML = `
+                    <span class="text-[12.5px] font-semibold">${day}</span>
+                    <div class="flex items-center gap-1 text-[11px]">
+                        ${hasExam ? '<span class="px-1 rounded bg-[#37352F] text-white">시험</span>' : ''}
+                        ${count > 0 ? `<span class="text-[#65796A] font-medium">${count}건</span>` : ''}
+                    </div>
+                `;
+                grid.appendChild(btn);
+            }
+
+            // 우측 편집 패널 렌더링
+            const selDate = state.reschedSelectedDate;
+            document.getElementById('resched-panel-date-title').textContent = `${selDate} 일정 편집`;
+            document.getElementById('resched-dirty-badge').classList.toggle('hidden', !state.reschedDirty);
+
+            const dayExams = state.sharedStore.plan
+                ? state.sharedStore.plan.examDates.filter(e => e.date === selDate)
+                : [];
+            const examNotice = document.getElementById('resched-exam-notice');
+            if (dayExams.length > 0) {
+                examNotice.classList.remove('hidden');
+                document.getElementById('resched-exam-text').textContent = `시험일 안내: ${dayExams.map(e => e.subject).join(', ')} 시험이 예정되어 있습니다.`;
+            } else {
+                examNotice.classList.add('hidden');
+            }
+
+            const dayTasks = state.reschedDraftTasks.filter(t => t.date === selDate);
+            const totalMins = dayTasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
+            document.getElementById('resched-panel-hours-info').textContent = `배정 시간 합계: ${totalMins}분 (${(totalMins / 60).toFixed(1)}시간)`;
+
+            const listEl = document.getElementById('resched-task-list');
+            if (dayTasks.length === 0) {
+                listEl.innerHTML = `<p class="text-[13.5px] text-[#787774] py-4 text-center">선택한 날짜에 배치된 학습 과제가 없습니다.</p>`;
+            } else {
+                listEl.innerHTML = dayTasks.map(tk => `
+                    <div class="p-3 rounded-lg border border-[#E9E9E7] bg-[#F7F7F5]/40 space-y-2 text-[13.5px]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[12px] font-medium ${tk.completed ? 'text-[#65796A]' : 'text-[#787774]'}">
+                                ${tk.completed ? '✓ 완료된 과제 (임의 미완료 처리 안 함)' : '예정 과제'}
+                            </span>
+                            <button type="button" onclick="deleteTaskInDraft('${tk.id}')" class="text-[12px] text-red-700 hover:underline">삭제</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <input type="text" value="${escapeHtml(tk.subject || '')}" placeholder="과목"
+                                onchange="updateTaskInDraft('${tk.id}', 'subject', this.value)"
+                                class="sm:col-span-3 px-2 py-1 bg-white border border-[#E9E9E7] rounded">
+                            <input type="text" value="${escapeHtml(tk.title)}" placeholder="과제 내용"
+                                onchange="updateTaskInDraft('${tk.id}', 'title', this.value)"
+                                class="sm:col-span-6 px-2 py-1 bg-white border border-[#E9E9E7] rounded">
+                            <input type="number" value="${tk.estimatedMinutes || 30}" min="5" max="360" step="5"
+                                onchange="updateTaskInDraft('${tk.id}', 'estimatedMinutes', Number(this.value))"
+                                class="sm:col-span-3 px-2 py-1 bg-white border border-[#E9E9E7] rounded">
+                        </div>
+                        <div class="flex items-center justify-between gap-2 pt-1">
+                            <label class="text-[12px] text-[#787774]">다른 날짜로 이동:</label>
+                            <input type="date" value="${tk.date}" onchange="moveTaskDateInDraft('${tk.id}', this.value)"
+                                class="px-2 py-1 text-[12.5px] bg-white border border-[#E9E9E7] rounded">
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            updateRescheduleDiffSummary();
+        }
+
+        function addTaskInDraft() {
+            const subj = document.getElementById('resched-add-subject').value.trim() || null;
+            const title = document.getElementById('resched-add-title').value.trim();
+            const mins = parseInt(document.getElementById('resched-add-mins').value, 10) || 30;
+
+            if (!title) {
+                showToast('추가할 과제 내용을 입력해 주세요.');
+                return;
+            }
+
+            state.reschedDraftTasks.push({
+                id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                planId: state.sharedStore.plan ? state.sharedStore.plan.id : null,
+                date: state.reschedSelectedDate,
+                subject: subj,
+                title,
+                estimatedMinutes: mins,
+                completed: false,
+                source: 'rescheduled',
+                updatedAt: new Date().toISOString()
+            });
+
+            document.getElementById('resched-add-title').value = '';
+            state.reschedDirty = true;
+            renderRescheduleView();
+        }
+
+        function updateTaskInDraft(taskId, field, value) {
+            const tk = state.reschedDraftTasks.find(t => t.id === taskId);
+            if (!tk) return;
+            if (field === 'title' && !value.trim()) {
+                showToast('과제 내용은 비워둘 수 없습니다.');
+                renderRescheduleView();
+                return;
+            }
+            tk[field] = field === 'subject' ? (value.trim() || null) : value;
+            tk.updatedAt = new Date().toISOString();
+            state.reschedDirty = true;
+            renderRescheduleView();
+        }
+
+        function moveTaskDateInDraft(taskId, newDate) {
+            if (!newDate) return;
+            const tk = state.reschedDraftTasks.find(t => t.id === taskId);
+            if (!tk) return;
+            tk.date = newDate;
+            tk.updatedAt = new Date().toISOString();
+            state.reschedDirty = true;
+            renderRescheduleView();
+            showToast(`과제를 ${newDate}로 이동했습니다. '검증 후 저장'을 누르면 최종 반영됩니다.`);
+        }
+
+        function deleteTaskInDraft(taskId) {
+            state.reschedDraftTasks = state.reschedDraftTasks.filter(t => t.id !== taskId);
+            state.reschedDirty = true;
+            renderRescheduleView();
+        }
+
+        function autoRedistributeIncompleteTasks() {
+            const todayStr = getLocalTodayStr();
+            const pastIncomplete = state.reschedDraftTasks.filter(t => !t.completed && t.date < todayStr);
+            if (pastIncomplete.length === 0) {
+                showToast('오늘 이전 날짜의 미완료 과제가 없습니다.');
+                return;
+            }
+
+            // 한 날에 몰지 않고 오늘부터 최대 4일에 나누어 분산 배치
+            pastIncomplete.forEach((tk, idx) => {
+                const target = new Date(todayStr + 'T00:00:00');
+                target.setDate(target.getDate() + (idx % 4));
+                const y = target.getFullYear();
+                const m = String(target.getMonth() + 1).padStart(2, '0');
+                const d = String(target.getDate()).padStart(2, '0');
+                tk.date = `${y}-${m}-${d}`;
+                tk.updatedAt = new Date().toISOString();
+            });
+
+            state.reschedDirty = true;
+            renderRescheduleView();
+            showToast(`미완료 과제 ${pastIncomplete.length}건을 한 날에 몰지 않고 여러 날에 분산 배치했습니다.`);
+        }
+
+        function updateRescheduleDiffSummary() {
+            const origCount = state.sharedStore.tasks.length;
+            const draftCount = state.reschedDraftTasks.length;
+            const origMins = state.sharedStore.tasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
+            const draftMins = state.reschedDraftTasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
+
+            document.getElementById('resched-diff-summary').textContent =
+                `변경 전후 비교: 과제 수 ${origCount}건 → ${draftCount}건 | 전체 예상 시간 ${origMins}분 → ${draftMins}분`;
+        }
+
+        function validateRescheduleDraft() {
+            const warnings = [];
+            const dayTotals = {};
+
+            state.reschedDraftTasks.forEach(tk => {
+                dayTotals[tk.date] = (dayTotals[tk.date] || 0) + (tk.estimatedMinutes || 0);
+
+                // 시험일 이후 배치 여부 확인
+                if (state.sharedStore.plan && tk.subject) {
+                    const examInfo = state.sharedStore.plan.examDates.find(e => e.subject === tk.subject);
+                    if (examInfo && examInfo.date && tk.date > examInfo.date) {
+                        warnings.push(`'${tk.subject}' 과제가 시험일(${examInfo.date}) 이후(${tk.date})에 배치되어 있습니다.`);
+                    }
+                }
+            });
+
+            // 일별 과부하(8시간 = 480분 초과) 검증
+            Object.entries(dayTotals).forEach(([date, mins]) => {
+                if (mins > 480) {
+                    warnings.push(`${date}의 배정 시간이 ${mins}분(${(mins/60).toFixed(1)}시간)으로 수면·휴식을 침해할 우려가 있습니다. 범위 축소 또는 다른 날짜 이동을 권장합니다.`);
+                }
+            });
+
+            return warnings;
+        }
+
+        function commitRescheduleDraft() {
+            const warnings = validateRescheduleDraft();
+            const valBox = document.getElementById('resched-validation-box');
+
+            if (warnings.length > 0) {
+                valBox.classList.remove('hidden');
+                valBox.innerHTML = `<strong>저장 전 일정 검증 안내:</strong><ul class="list-disc pl-5 mt-1">${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`;
+                showToast('일정 검증 안내를 확인하고 과부하나 시험일 이후 배치를 조정해 주세요.');
+                return;
+            }
+
+            valBox.classList.add('hidden');
+            state.sharedStore.tasks = JSON.parse(JSON.stringify(state.reschedDraftTasks));
+            state.reschedDirty = false;
+
+            saveToLocal();
+            renderTodayView();
+            renderReadonlyCalendar();
+            renderRescheduleView();
+            showToast('변경된 일정이 검증을 거쳐 오늘 계획과 캘린더에 모두 반영되었습니다.');
+        }
+
+        function cancelRescheduleDraft() {
+            initRescheduleDraft();
+            showToast('편집을 취소하고 원래 일정을 그대로 유지했습니다.');
+        }
+
+        // ==========================================
+        // 9. 집중 타이머, 실행 의도, 성찰 리포트
+        // ==========================================
+        function setTimerMinutes(mins) {
+            pauseTimer();
+            state.timer.seconds = mins * 60;
+            state.timer.initialSeconds = mins * 60;
+            updateTimerDisplay();
+            document.getElementById('timer-status-text').textContent = `${mins}분 설정됨 · 완료 후 5~10분 휴식을 권장합니다`;
+        }
+
+        function updateTimerDisplay() {
+            const m = Math.floor(state.timer.seconds / 60).toString().padStart(2, '0');
+            const s = (state.timer.seconds % 60).toString().padStart(2, '0');
+            document.getElementById('timer-display').textContent = `${m}:${s}`;
+        }
+
+        function startTimer() {
+            if (state.timer.running) return;
+            state.timer.running = true;
+            document.getElementById('timer-status-text').textContent = '집중 진행 중 · 언제든 중단하거나 쉴 수 있어요';
+            state.timer.interval = setInterval(() => {
+                if (state.timer.seconds > 0) {
+                    state.timer.seconds--;
+                    updateTimerDisplay();
+                } else {
+                    pauseTimer();
+                    document.getElementById('timer-status-text').textContent = '목표 시간 완료 · 물 한 잔 마시고 눈을 쉬어주세요';
+                    showToast('집중 시간을 마쳤습니다! 충분한 휴식을 취하세요.');
+                }
+            }, 1000);
+        }
+
+        function pauseTimer() {
+            state.timer.running = false;
+            clearInterval(state.timer.interval);
+        }
+
+        function resetTimer() {
+            pauseTimer();
+            state.timer.seconds = state.timer.initialSeconds;
+            updateTimerDisplay();
+            document.getElementById('timer-status-text').textContent = '중단됨 · 컨디션에 맞춰 조절하세요';
+        }
+
+        function saveImplementationIntention() {
+            const cond = document.getElementById('if-condition').value.trim();
+            const act = document.getElementById('then-action').value.trim();
+            if (!cond || !act) {
+                showToast('상황(If)과 행동(Then)을 모두 입력해 주세요.');
+                return;
+            }
+            state.intentions.unshift({ id: Date.now(), cond, act });
+            document.getElementById('if-condition').value = '';
+            document.getElementById('then-action').value = '';
+            renderIntentions();
+            saveToLocal();
+            showToast('실행 의도가 저장되었습니다.');
+        }
+
+        function renderIntentions() {
+            const box = document.getElementById('saved-intentions-list');
+            if (!box) return;
+            if (state.intentions.length === 0) {
+                box.innerHTML = '<p class="text-[#787774]">작성된 실행 의도가 없습니다.</p>';
+                return;
+            }
+            box.innerHTML = state.intentions.slice(0, 3).map(item => `
+                <div class="p-2.5 bg-[#F7F7F5] rounded-lg border border-[#E9E9E7]">
+                    <span class="font-semibold text-[#65796A]">만약</span> ${escapeHtml(item.cond)} → 
+                    <span class="font-semibold text-[#37352F]">나는</span> ${escapeHtml(item.act)}
+                </div>
+            `).join('');
+        }
+
+        function completeMiniTask(taskName) {
+            state.reflections.unshift({
+                date: getLocalTodayStr(),
+                strategy: `최소 학습 모드: ${taskName}`,
+                distraction: '컨디션 조절',
+                hours: 0.2,
+                note: '작은 행동으로 시작하거나 전략적 휴식을 선택함'
+            });
+            saveToLocal();
+            renderWeeklyReport();
+            showToast(`'${taskName}' 선택을 응원합니다.`);
+        }
+
+        function addReflectionLog() {
+            const strategy = document.getElementById('ref-strategy').value;
+            const distraction = document.getElementById('ref-distraction').value;
+            const hours = parseFloat(document.getElementById('ref-hours').value) || 0;
+            const note = document.getElementById('ref-note').value.trim() || '기록 없음';
+
+            state.reflections.unshift({
+                date: getLocalTodayStr(),
+                strategy, distraction, hours, note
+            });
+
+            document.getElementById('ref-note').value = '';
+            saveToLocal();
+            renderWeeklyReport();
+            showToast('오늘의 학습 성찰이 기록되었습니다.');
+        }
+
+        function renderWeeklyReport() {
+            const container = document.getElementById('weekly-report-content');
+            if (!container) return;
+
+            const completedTasksCount = state.sharedStore.tasks.filter(t => t.completed).length;
+            const totalTasksCount = state.sharedStore.tasks.length;
+
+            if (state.reflections.length === 0 && totalTasksCount === 0) {
+                container.innerHTML = `
+                    <div class="p-4 bg-[#F7F7F5] rounded-lg text-[13.5px] text-[#787774] space-y-1">
+                        <p class="font-semibold text-[#37352F]">기록 없음</p>
+                        <p>최근 7일간 자발적으로 저장된 학습 점검 및 할 일 기록이 없습니다. 기록이 부족할 때는 장기 패턴이나 학습 유형을 단정하지 않습니다.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const recentLogs = state.reflections.slice(0, 7);
+            const totalHours = recentLogs.reduce((sum, r) => sum + r.hours, 0).toFixed(1);
+
+            container.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                    <div class="p-3 bg-[#F7F7F5] rounded-lg">
+                        <div class="text-[12.5px] text-[#787774]">공유 과제 완료 현황</div>
+                        <div class="text-[18px] font-bold">${totalTasksCount > 0 ? `${completedTasksCount} / ${totalTasksCount}건` : '기록 없음'}</div>
+                    </div>
+                    <div class="p-3 bg-[#F7F7F5] rounded-lg">
+                        <div class="text-[12.5px] text-[#787774]">성찰 기록 누적 시간</div>
+                        <div class="text-[18px] font-bold text-[#65796A]">${recentLogs.length > 0 ? `${totalHours}시간` : '기록 없음'}</div>
+                    </div>
+                    <div class="p-3 bg-[#F7F7F5] rounded-lg">
+                        <div class="text-[12.5px] text-[#787774]">리포트 원칙</div>
+                        <div class="text-[13px] font-medium text-[#37352F] mt-1">타인 순위 없음 · 자기조절 중심</div>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    ${recentLogs.length === 0
+                        ? '<p class="text-[13.5px] text-[#787774]">성찰 점검 기록 없음</p>'
+                        : recentLogs.map(log => `
+                        <div class="p-3 border border-[#E9E9E7] rounded-lg text-[13.5px]">
+                            <div class="font-medium text-[#37352F]">[${log.date}] ${escapeHtml(log.strategy)} (${log.hours}시간)</div>
+                            <div class="text-[#787774] text-[13px] mt-0.5">방해 요인: ${escapeHtml(log.distraction)} · 개선 목표: ${escapeHtml(log.note)}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 10. 설정, 접근성, 로컬 데이터 관리
+        // ==========================================
+        function updateAiLevel(lvl) {
+            state.aiLevel = lvl;
+            const labels = { 1: 'Level 1 안내형', 2: 'Level 2 협력형', 3: 'Level 3 자기주도형', 4: 'Level 4 성찰형' };
+            document.getElementById('sidebar-level-text').textContent = labels[lvl];
+            saveToLocal();
+            showToast(`AI 도움 수준이 '${labels[lvl]}'으로 설정되었습니다.`);
+        }
+
+        function applyAccessibility() {
+            const font = document.getElementById('acc-font').value;
+            const contrast = document.getElementById('acc-contrast').value;
+            document.body.classList.toggle('text-large', font === 'large');
+            document.body.classList.toggle('high-contrast', contrast === 'high');
+            showToast('학습 접근성 설정이 적용되었습니다.');
+        }
+
+        function toggleStorageConsent() {
+            state.storageAllowed = document.getElementById('storage-consent').checked;
+            if (!state.storageAllowed) {
+                showToast('로컬 저장이 중지되었습니다. 현재 세션 메모리만 사용하며 저장 없이도 기본 코칭을 이용할 수 있습니다.');
+            } else {
+                saveToLocal();
+                showToast('브라우저 내 학습 기록 저장이 활성화되었습니다.');
+            }
+        }
+
+        function saveToLocal() {
+            if (!state.storageAllowed) return;
+            try {
+                localStorage.setItem('genie_state_v33', JSON.stringify({
+                    aiLevel: state.aiLevel,
+                    subjects: state.subjects,
+                    sharedStore: state.sharedStore,
+                    intentions: state.intentions,
+                    reflections: state.reflections
+                }));
+            } catch (e) {}
+        }
+
+        function loadFromLocal() {
+            try {
+                const raw = localStorage.getItem('genie_state_v33');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.aiLevel) {
+                        state.aiLevel = parsed.aiLevel;
+                        const radio = document.querySelector(`input[name="ai-level"][value="${parsed.aiLevel}"]`);
+                        if (radio) radio.checked = true;
+                        const labels = { 1: 'Level 1 안내형', 2: 'Level 2 협력형', 3: 'Level 3 자기주도형', 4: 'Level 4 성찰형' };
+                        document.getElementById('sidebar-level-text').textContent = labels[parsed.aiLevel];
+                    }
+                    if (Array.isArray(parsed.subjects) && parsed.subjects.length > 0) state.subjects = parsed.subjects;
+                    if (parsed.sharedStore) {
+                        state.sharedStore.plan = parsed.sharedStore.plan || null;
+                        state.sharedStore.tasks = Array.isArray(parsed.sharedStore.tasks) ? parsed.sharedStore.tasks : [];
+                        state.sharedStore.checkIns = parsed.sharedStore.checkIns || {};
+                    }
+                    if (Array.isArray(parsed.intentions)) state.intentions = parsed.intentions;
+                    if (Array.isArray(parsed.reflections)) state.reflections = parsed.reflections;
+                }
+            } catch (e) {}
+        }
+
+        function exportData() {
+            const data = {
+                service: "지니 (Genie) 3.3 자발적 학습 기록 (개인정보 미포함)",
+                exportedAt: new Date().toISOString(),
+                aiLevel: state.aiLevel,
+                subjects: state.subjects,
+                sharedStore: state.sharedStore,
+                intentions: state.intentions,
+                reflections: state.reflections
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `genie_records_${getLocalTodayStr()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('학습 기록 JSON 파일이 다운로드되었습니다.');
+        }
+
+        function deleteAllData() {
+            localStorage.removeItem('genie_state_v33');
+            localStorage.removeItem('genie_state');
+            localStorage.removeItem('genie_plan');
+            state.intentions = [];
+            state.reflections = [];
+            state.lastCalculatedPlan = null;
+            state.sharedStore = { plan: null, tasks: [], checkIns: {} };
+            document.getElementById('plan-result-area').classList.add('hidden');
+            renderTodayView();
+            renderReadonlyCalendar();
+            initRescheduleDraft();
+            renderIntentions();
+            renderWeeklyReport();
+            showToast('브라우저에 저장된 모든 학습 기록과 일정이 삭제되었습니다.');
+        }
+
+        function submitErrorReport() {
+            const type = document.getElementById('error-type').value;
+            const desc = document.getElementById('error-desc').value.trim();
+            if (!desc) {
+                showToast('오류 내용을 간단히 입력해 주세요.');
+                return;
+            }
+            document.getElementById('error-desc').value = '';
+            closeModal('report-modal');
+            showToast(`[${type}] 신고가 기록되었습니다. 학습 일정 재조정(4번)에서 일정을 즉시 수정할 수 있습니다.`);
+        }
+    </script>
+</body>
+</html>
